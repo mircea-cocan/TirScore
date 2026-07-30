@@ -115,13 +115,24 @@ Suivant le découpage du §10 :
 
 | Étape | État |
 |---|---|
-| 1. Socle & référentiel | Schéma complet, migrations, CRUD des principales entités |
+| 1. Socle & référentiel | Schéma complet, migrations. API : **création et lecture seulement** — ni modification ni suppression, et aucun formulaire côté client |
 | 2. Moteur de score | Trois familles, génération de structure, départage, 52 tests |
-| 3. Compétitions & matchs | Création, disciplines, postes, engagements avec cohérences vérifiées |
+| 3. Compétitions & matchs | Création, disciplines, postes, engagements avec cohérences vérifiées. Mêmes limites qu'à l'étape 1 |
 | 4. API de saisie + PWA | API et file hors-ligne en place ; écran de saisie à l'état de squelette |
 | 5. Classements & exports | Calcul complet (catégories, NC, départage) ; exports à faire |
 | 6. Déploiement Pi & réseau | Procédure et unité systemd écrites, non encore exécutées sur un Pi |
 | 7. Live (optionnel) | Non commencé — rafraîchissement périodique d'abord, comme prévu |
+
+## Ce qui manque pour administrer l'application
+
+L'écran d'administration décrit au §2 n'existe pas encore. Concrètement, il reste à faire :
+
+- **API** : les routes `PATCH` et `DELETE` de chaque entité du référentiel, avec les règles de
+  suppression à trancher (que devient un tireur qui a des engagements ? un match déjà saisi ?).
+- **Client** : les formulaires de création et de modification, et la navigation qui va avec — ce
+  qui suppose d'introduire un routeur, aujourd'hui volontairement absent.
+
+En attendant, le référentiel se peuple par `npm run db:seed` ou par appels directs à l'API.
 
 ## Points ouverts
 
