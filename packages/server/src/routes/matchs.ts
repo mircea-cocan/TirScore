@@ -1,0 +1,176 @@
+import {
+  competitionCreationSchema,
+  engagementCreationSchema,
+  idParamSchema,
+  matchCreationSchema,
+} from '@tirscore/shared';
+import { asc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import {
+  competition,
+  discipline,
+  engagement,
+  match,
+  matchDiscipline,
+  poste,
+  stand,
+  tireur,
+} from '../db/schema.js';
+import { creerEngagement } from '../services/engagements.js';
+import { introuvable } from '../services/erreurs.js';
+
+/** Compétitions, matchs et engagements — étape 3 du découpage (§10). */
+export async function routesMatchs(app: FastifyInstance): Promise<void> {
+  const { db } = app;
+
+  // --- Compétitions ------------------------------------------------------
+  app.get('/competitions', async () =>
+    db.select().from(competition).orderBy(asc(competition.annee), asc(competition.nom)).all(),
+  );
+
+  app.post('/competitions', async (requete, reponse) => {
+    const payload = competitionCreationSchema.parse(requete.body);
+    const cree = db.insert(competition).values(payload).returning().get();
+    return reponse.status(201).send(cree);
+  });
+
+  // --- Matchs ------------------------------------------------------------
+  app.get('/matchs', async () =>
+    db
+      .select({ match, competitionNom: competition.nom, standNom: stand.nom })
+      .from(match)
+      .innerJoin(competition, eq(competition.id, match.competitionId))
+      .innerJoin(stand, eq(stand.id, match.standId))
+      .orderBy(asc(match.moment))
+      .all()
+      .map((ligne) => ({
+        ...ligne.match,
+        competitionNom: ligne.competitionNom,
+        standNom: ligne.standNom,
+      })),
+  );
+
+  /** Structure du match : disciplines proposées et postes du stand (§6.1). */
+  app.get('/matchs/:id', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+
+    const ligne = db
+      .select({ match, competition, stand })
+      .from(match)
+      .innerJoin(competition, eq(competition.id, match.competitionId))
+      .innerJoin(stand, eq(stand.id, match.standId))
+      .where(eq(match.id, id))
+      .get();
+    if (!ligne) throw introuvable('Match', id);
+
+    const disciplines = db
+      .select({ id: discipline.id, nom: discipline.nom })
+      .from(matchDiscipline)
+      .innerJoin(discipline, eq(discipline.id, matchDiscipline.disciplineId))
+      .where(eq(matchDiscipline.matchId, id))
+      .orderBy(asc(discipline.nom))
+      .all();
+
+    const postes = db
+      .select()
+      .from(poste)
+      .where(eq(poste.standId, ligne.stand.id))
+      .orderBy(asc(poste.numero))
+      .all();
+
+    return {
+      ...ligne.match,
+      competition: ligne.competition,
+      stand: ligne.stand,
+      disciplines,
+      postes,
+    };
+  });
+
+  app.post('/matchs', async (requete, reponse) => {
+    const { disciplinesIds, ...payload } = matchCreationSchema.parse(requete.body);
+
+    const cree = db.transaction((tx) => {
+      const ligne = tx.insert(match).values(payload).returning().get();
+      tx.insert(matchDiscipline)
+        .values(disciplinesIds.map((disciplineId) => ({ matchId: ligne.id, disciplineId })))
+        .run();
+      return ligne;
+    });
+
+    return reponse.status(201).send(cree);
+  });
+
+  /** Engagements du match — vue serveur / affichage (§6.1). */
+  app.get('/matchs/:id/engagements', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+
+    return db
+      .select({
+        engagement,
+        tireur,
+        disciplineNom: discipline.nom,
+        posteNumero: poste.numero,
+      })
+      .from(engagement)
+      .innerJoin(tireur, eq(tireur.id, engagement.tireurId))
+      .innerJoin(discipline, eq(discipline.id, engagement.disciplineId))
+      .innerJoin(poste, eq(poste.id, engagement.posteId))
+      .where(eq(engagement.matchId, id))
+      .orderBy(asc(poste.numero))
+      .all()
+      .map((ligne) => ({
+        ...ligne.engagement,
+        tireur: {
+          id: ligne.tireur.id,
+          licence: ligne.tireur.licence,
+          nom: ligne.tireur.nom,
+          prenom: ligne.tireur.prenom,
+        },
+        disciplineNom: ligne.disciplineNom,
+        posteNumero: ligne.posteNumero,
+      }));
+  });
+
+  /** Affectation d'un tireur à un poste : crée l'engagement et génère sa structure (§5.1). */
+  app.post('/matchs/:id/engagements', async (requete, reponse) => {
+    const { id } = idParamSchema.parse(requete.params);
+    const payload = engagementCreationSchema.parse(requete.body);
+
+    const engagementId = creerEngagement(db, id, payload);
+    return reponse.status(201).send({ id: engagementId });
+  });
+
+  /** Ce que le téléphone du poste doit saisir (§6.1) : l'engagement courant du poste. */
+  app.get('/postes/:id/engagement-courant', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+
+    // Un poste est occupé par un seul tireur par match ; on retient le match le plus récent.
+    const ligne = db
+      .select({ engagement, match, tireur, disciplineNom: discipline.nom })
+      .from(engagement)
+      .innerJoin(match, eq(match.id, engagement.matchId))
+      .innerJoin(tireur, eq(tireur.id, engagement.tireurId))
+      .innerJoin(discipline, eq(discipline.id, engagement.disciplineId))
+      .where(eq(engagement.posteId, id))
+      .orderBy(asc(match.moment))
+      .all()
+      .at(-1);
+
+    if (!ligne) throw introuvable(`Engagement courant du poste ${id}`);
+
+    return {
+      engagementId: ligne.engagement.id,
+      matchId: ligne.match.id,
+      moment: ligne.match.moment,
+      disciplineNom: ligne.disciplineNom,
+      tireur: {
+        id: ligne.tireur.id,
+        licence: ligne.tireur.licence,
+        nom: ligne.tireur.nom,
+        prenom: ligne.tireur.prenom,
+      },
+      version: ligne.engagement.version,
+    };
+  });
+}

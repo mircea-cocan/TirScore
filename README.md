@@ -1,0 +1,137 @@
+# TirScore
+
+Gestion des résultats des matchs de tir d'un club : matchs internes récurrents avec classement
+annuel par discipline, et compétitions régionales ouvertes.
+
+La saisie se fait **coup par coup** : le coup est la seule donnée saisie ; totaux de série, total de
+match, comptage des 10 et des mouches, départage et classements sont **calculés** et entièrement
+reconstructibles à partir des coups.
+
+Documents de référence, à lire avant de coder :
+
+- [`conception-gestion-tir.md`](conception-gestion-tir.md) — *ce que fait* l'application : entités,
+  relations, règles métier.
+- [`tirscore-document-technique.md`](tirscore-document-technique.md) — *comment on la construit* :
+  architecture, pile, modèle de données, moteur de score, API, déploiement.
+
+Les commentaires du code renvoient aux sections du document technique (`§5.3`, `§6.3`…).
+
+## Démarrage rapide
+
+Prérequis : Node.js 22 ou plus (version utilisée ici : voir [`.node-version`](.node-version)).
+
+```bash
+npm install
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+- API et client servis ensemble : <http://localhost:3000>
+- Client seul, avec rechargement à chaud : <http://localhost:5173> (proxy `/api` vers le port 3000)
+
+Le jeu de démonstration crée un club, cinq tireurs, deux stands, le catalogue des types de série,
+deux compétitions et trois matchs internes déjà saisis — de quoi voir immédiatement un classement.
+
+## Organisation
+
+Monorepo en npm workspaces, tout TypeScript de bout en bout.
+
+| Espace | Rôle |
+|---|---|
+| [`packages/shared`](packages/shared) | Domaine, contrats Zod et **moteur de score**. TypeScript pur, sans dépendance à la base ni à HTTP. |
+| [`packages/server`](packages/server) | API Fastify, accès Drizzle/SQLite, service des fichiers statiques du client. |
+| [`packages/client`](packages/client) | Vite + React, configuré en PWA : administration au navigateur, saisie au pouce sur smartphone. |
+| [`deploy`](deploy) | Unité systemd et procédure de déploiement sur Raspberry Pi 5. |
+
+Le moteur de score vit dans `shared` **par choix** : il concentre la valeur et le risque du projet
+(§10), et cet isolement le rend testable sans base, sans serveur et sans réseau.
+
+## Commandes
+
+| Commande | Effet |
+|---|---|
+| `npm run dev` | Serveur et client en parallèle |
+| `npm run dev:server` | Serveur seul (`tsx watch`) |
+| `npm run dev:client` | Client seul (Vite) |
+| `npm test` | Tests Vitest (moteur de score, classements, intégration serveur) |
+| `npm run test:watch` | Tests en continu |
+| `npm run typecheck` | Vérification des types des trois espaces |
+| `npm run build` | Build complet : `shared` → `server` → `client` |
+| `npm run check` | Types + tests + format — à passer avant de livrer |
+| `npm run db:generate` | Génère une migration après modification du schéma Drizzle |
+| `npm run db:migrate` | Applique les migrations |
+| `npm run db:seed` | Insère le jeu de démonstration |
+| `npm run db:studio` | Explorateur de base Drizzle Studio |
+
+## Modifier le schéma
+
+Le schéma vit dans [`packages/server/src/db/schema.ts`](packages/server/src/db/schema.ts).
+
+```bash
+# 1. éditer schema.ts
+npm run db:generate   # 2. produit un fichier SQL versionné dans packages/server/drizzle/
+npm run db:migrate    # 3. applique la migration
+```
+
+Les migrations générées se versionnent avec le code ; le fichier `.sqlite` non.
+
+## Ajouter une variante de scoring
+
+Sans toucher au code : créer un **type de série** avec le bon `scoringConfig` (valeurs autorisées,
+barème saisie → points, seuil de mouche). Le moteur applique la stratégie correspondant à sa famille
+de score — `precision`, `comptage` ou `hit_factor`.
+
+Les cas courants sont déjà outillés dans
+[`packages/shared/src/catalogue/types-serie-standards.ts`](packages/shared/src/catalogue/types-serie-standards.ts).
+
+## Configuration du serveur
+
+Toutes les variables sont optionnelles et validées au démarrage
+([`packages/server/src/env.ts`](packages/server/src/env.ts)).
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `HOST` / `PORT` | `0.0.0.0` / `3000` | Écoute. Aucune adresse n'est codée en dur (§8). |
+| `DATABASE_FILE` | `<dépôt>/data/tirscore.sqlite` | Fichier SQLite. Sur le Pi : à placer sur le SSD. |
+| `STATIC_DIR` | `packages/client/dist` | Fichiers statiques du client ; ignoré s'il n'existe pas. |
+| `TLS_KEY_FILE` / `TLS_CERT_FILE` | — | Certificat mkcert. Absents ⇒ HTTP, et donc PWA hors-ligne inactive. |
+| `LOG_LEVEL` | `info` | Niveau de journalisation |
+| `CORS_ORIGINS` | `http://localhost:5173` | Origines autorisées en développement |
+
+## Choix d'outillage
+
+- **Pas de linter.** Le critère directeur du projet est le minimum de pièces mobiles ; TypeScript en
+  mode strict (`noUncheckedIndexedAccess` compris) et Prettier couvrent l'essentiel sans une
+  configuration de plus à entretenir.
+- **Pas de routeur côté client.** La navigation reste un simple sélecteur d'onglets tant que le
+  découpage des écrans n'est pas arrêté (étapes 3 à 5 du §10).
+- **`better-sqlite3` est synchrone.** Les services utilisent `.all()` / `.get()` / `.run()` plutôt
+  que `await` — c'est aussi ce qu'exige `db.transaction()`, dont le corps doit être synchrone.
+
+## État d'avancement
+
+Suivant le découpage du §10 :
+
+| Étape | État |
+|---|---|
+| 1. Socle & référentiel | Schéma complet, migrations, CRUD des principales entités |
+| 2. Moteur de score | Trois familles, génération de structure, départage, 52 tests |
+| 3. Compétitions & matchs | Création, disciplines, postes, engagements avec cohérences vérifiées |
+| 4. API de saisie + PWA | API et file hors-ligne en place ; écran de saisie à l'état de squelette |
+| 5. Classements & exports | Calcul complet (catégories, NC, départage) ; exports à faire |
+| 6. Déploiement Pi & réseau | Procédure et unité systemd écrites, non encore exécutées sur un Pi |
+| 7. Live (optionnel) | Non commencé — rafraîchissement périodique d'abord, comme prévu |
+
+## Points ouverts
+
+Repris du §9 du document technique, à trancher au fil du développement :
+
+- **Tranches d'âge FFTir** : la table de
+  [`categories.ts`](packages/shared/src/domain/categories.ts) est un point de départ **à vérifier**
+  contre le règlement en vigueur.
+- **Temps du hit factor** : porté par la série. Si une « phase » doit porter un temps global, il
+  faudra introduire un regroupement de séries.
+- **Barèmes détaillés** : à préciser type de série par type de série dans `scoringConfig`.
+- **Sous-totaux par phase**, **classements par équipe**, **agrégation par discipline** : non prévus,
+  le modèle reste compatible avec un ajout ultérieur.

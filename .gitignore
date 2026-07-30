@@ -1,0 +1,42 @@
+# Dépendances
+node_modules/
+
+# Artefacts de build
+dist/
+build/
+*.tsbuildinfo
+
+# Base de données locale (le fichier SQLite ne se versionne pas ; les migrations, si)
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+
+# Certificats locaux (mkcert) — jamais versionnés
+certs/
+*.pem
+*.key
+*.crt
+
+# Environnement
+.env
+.env.local
+.env.*.local
+
+# Outils
+.vite/
+coverage/
+.eslintcache
+*.log
+npm-debug.log*
+
+# OS / éditeurs
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

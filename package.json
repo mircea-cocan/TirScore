@@ -1,0 +1,45 @@
+{
+  "name": "tirscore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gestion des résultats des matchs de tir d'un club — serveur Fastify, PWA de saisie, moteur de score",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/client"
+  ],
+  "scripts": {
+    "dev": "npm-run-all --parallel dev:server dev:client",
+    "dev:server": "npm run dev --workspace @tirscore/server",
+    "dev:client": "npm run dev --workspace @tirscore/client",
+    "build": "npm run build --workspace @tirscore/shared && npm run build --workspace @tirscore/server && npm run build --workspace @tirscore/client",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "npm run db:generate --workspace @tirscore/server",
+    "db:migrate": "npm run db:migrate --workspace @tirscore/server",
+    "db:seed": "npm run db:seed --workspace @tirscore/server",
+    "db:studio": "npm run db:studio --workspace @tirscore/server",
+    "check": "npm run typecheck && npm run test && npm run format:check"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.10",
+    "npm-run-all": "^4.1.5",
+    "prettier": "^3.9.6",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "semi": true,
+    "trailingComma": "all"
+  }
+}

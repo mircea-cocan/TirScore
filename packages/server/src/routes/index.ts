@@ -1,0 +1,15 @@
+import type { FastifyInstance } from 'fastify';
+import { routesClassements } from './classements.js';
+import { routesEngagements } from './engagements.js';
+import { routesMatchs } from './matchs.js';
+import { routesReferentiel } from './referentiel.js';
+import { routesSante } from './sante.js';
+
+/** Points d'accès de l'API (§6.1). */
+export async function enregistrerRoutes(app: FastifyInstance): Promise<void> {
+  await app.register(routesSante);
+  await app.register(routesReferentiel);
+  await app.register(routesMatchs);
+  await app.register(routesEngagements);
+  await app.register(routesClassements);
+}

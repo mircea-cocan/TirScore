@@ -1,0 +1,167 @@
+import { z } from 'zod';
+
+/**
+ * Contrats Zod des colonnes `*_config` stockées en JSON (§4.2 du document technique).
+ *
+ * Toute la variabilité métier (valeurs saisissables, barème saisie → points, seuil de mouche,
+ * règles de classement) vit dans ces objets : ajouter une variante de discipline consiste à
+ * créer un type de série, pas à toucher au code.
+ */
+
+// ---------------------------------------------------------------------------
+// Familles de score (§5.3)
+// ---------------------------------------------------------------------------
+
+export const FAMILLES_SCORE = ['precision', 'comptage', 'hit_factor'] as const;
+export const familleScoreSchema = z.enum(FAMILLES_SCORE);
+export type FamilleScore = z.infer<typeof familleScoreSchema>;
+
+// ---------------------------------------------------------------------------
+// Domaine des valeurs saisissables
+// ---------------------------------------------------------------------------
+
+/** Liste explicite de valeurs : ex. `[0, 20]` pour un gong, `[0, 1]` pour touché/manqué. */
+export const valeursEnumerationSchema = z.object({
+  type: z.literal('enumeration'),
+  valeurs: z.array(z.number()).min(1),
+});
+
+/** Intervalle régulier : ex. anneaux 0→10 au pas de 1, finale ISSF 0→10.9 au pas de 0.1. */
+export const valeursIntervalleSchema = z.object({
+  type: z.literal('intervalle'),
+  min: z.number(),
+  max: z.number(),
+  pas: z.number().positive().default(1),
+});
+
+export const valeursAutoriseesSchema = z.discriminatedUnion('type', [
+  valeursEnumerationSchema,
+  valeursIntervalleSchema,
+]);
+export type ValeursAutorisees = z.infer<typeof valeursAutoriseesSchema>;
+
+// ---------------------------------------------------------------------------
+// Barème : conversion valeur brute saisie → points
+// ---------------------------------------------------------------------------
+
+/** Les points valent la valeur saisie (anneaux entiers ou décimaux). */
+export const baremeIdentiteSchema = z.object({ type: z.literal('identite') });
+
+/** Table explicite valeur → points, pour les barèmes non linéaires. */
+export const baremeTableSchema = z.object({
+  type: z.literal('table'),
+  table: z.record(z.string(), z.number()),
+  /** Points attribués à une valeur absente de la table. */
+  defaut: z.number().default(0),
+});
+
+/**
+ * Barème de comptage : « touché = valeur configurable, sinon 0 » (§5.3).
+ * Un coup est touché lorsque sa valeur brute atteint `seuilTouche`.
+ */
+export const baremeToucheSchema = z.object({
+  type: z.literal('touche'),
+  valeurTouche: z.number(),
+  seuilTouche: z.number().default(1),
+});
+
+export const baremeSchema = z.discriminatedUnion('type', [
+  baremeIdentiteSchema,
+  baremeTableSchema,
+  baremeToucheSchema,
+]);
+export type Bareme = z.infer<typeof baremeSchema>;
+
+// ---------------------------------------------------------------------------
+// scoring_config — paramétrage d'un type de série
+// ---------------------------------------------------------------------------
+
+export const scoringConfigSchema = z.object({
+  valeurs: valeursAutoriseesSchema,
+  bareme: baremeSchema,
+  /**
+   * Valeur brute à partir de laquelle le coup est une mouche / un centre (anneau intérieur).
+   * `null` quand la cible n'en a pas. La mouche est déduite du coup, jamais saisie.
+   */
+  seuilMouche: z.number().nullable().default(null),
+  /**
+   * Valeur brute à partir de laquelle le coup compte comme un « 10 » pour le départage.
+   * `null` ⇒ notion non applicable (comptage, hit factor).
+   */
+  seuilDix: z.number().nullable().default(null),
+  /** Le temps de la série est requis (famille `hit_factor`). */
+  tempsRequis: z.boolean().default(false),
+});
+export type ScoringConfig = z.infer<typeof scoringConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// depart_config — résultats de départage recalculés et mis en cache (§5.2, §5.4)
+// ---------------------------------------------------------------------------
+
+export const CRITERES_DEPARTAGE = [
+  'nb_mouches',
+  'nb_dix',
+  'derniere_serie',
+  'series_decroissantes',
+] as const;
+export const critereDepartageSchema = z.enum(CRITERES_DEPARTAGE);
+export type CritereDepartage = z.infer<typeof critereDepartageSchema>;
+
+/** Ordre par défaut des critères, appliqué à égalité de total. */
+export const CRITERES_DEPARTAGE_DEFAUT: readonly CritereDepartage[] = [
+  'nb_mouches',
+  'nb_dix',
+  'derniere_serie',
+  'series_decroissantes',
+];
+
+export const departConfigSchema = z.object({
+  nbDix: z.number().int().nonnegative(),
+  nbMouches: z.number().int().nonnegative(),
+  /** Totaux de série dans l'ordre de tir. */
+  totauxSeries: z.array(z.number()),
+  /** Total de la dernière série tirée, `null` si aucune série complète. */
+  derniereSerie: z.number().nullable(),
+});
+export type DepartConfig = z.infer<typeof departConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// classement_config — règle de classement portée par la compétition (§5.5)
+// ---------------------------------------------------------------------------
+
+export const AXES_CATEGORIE = ['sexe', 'age'] as const;
+export const axeCategorieSchema = z.enum(AXES_CATEGORIE);
+export type AxeCategorie = z.infer<typeof axeCategorieSchema>;
+
+export const OPERATIONS_AGREGATION = ['somme', 'moyenne', 'meilleur'] as const;
+export const operationAgregationSchema = z.enum(OPERATIONS_AGREGATION);
+export type OperationAgregation = z.infer<typeof operationAgregationSchema>;
+
+export const classementConfigSchema = z.object({
+  /** Axes de découpage actifs : aucun, sexe, âge, ou sexe × âge. */
+  axes: z.array(axeCategorieSchema).default([]),
+  agregation: z.object({
+    /** Nombre de matchs retenus ; sert aussi de seuil d'éligibilité (§5.5). */
+    n: z.number().int().positive(),
+    operation: operationAgregationSchema,
+  }),
+  /**
+   * Seuil minimal de participations. Absent ⇒ égal à `agregation.n`.
+   * En dessous, le tireur est non classé (« NC ») et affiché en bas.
+   */
+  seuilParticipations: z.number().int().nonnegative().nullable().default(null),
+  criteresDepartage: z.array(critereDepartageSchema).default([...CRITERES_DEPARTAGE_DEFAUT]),
+});
+export type ClassementConfig = z.infer<typeof classementConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// Divers énumérés du référentiel
+// ---------------------------------------------------------------------------
+
+export const SEXES = ['H', 'F'] as const;
+export const sexeSchema = z.enum(SEXES);
+export type Sexe = z.infer<typeof sexeSchema>;
+
+export const TYPES_COMPETITION = ['interne', 'interclub'] as const;
+export const typeCompetitionSchema = z.enum(TYPES_COMPETITION);
+export type TypeCompetition = z.infer<typeof typeCompetitionSchema>;

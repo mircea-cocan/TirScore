@@ -1,0 +1,323 @@
+import { describe, expect, it } from 'vitest';
+import {
+  comptageTouche,
+  hitFactorZones,
+  precisionAnneaux,
+  precisionDecimale,
+} from '../catalogue/types-serie-standards.js';
+import type { DisciplineComplete, SerieSaisie, TypeSerie } from '../domain/types.js';
+import {
+  anomaliesEngagement,
+  calculerEngagement,
+  calculerSerie,
+  comparerEngagements,
+  genererStructure,
+  validerSaisieSerie,
+} from './engine.js';
+
+/** Fabrique de type de série pour les tests. */
+function typeSerie(partiel: Partial<TypeSerie> & Pick<TypeSerie, 'scoringConfig'>): TypeSerie {
+  return {
+    id: 1,
+    nom: 'Série de test',
+    familleScore: 'precision',
+    cible: null,
+    nbCoups: 10,
+    nbCoupsRetenus: null,
+    ...partiel,
+  };
+}
+
+/** Fabrique de série saisie : les valeurs sont données dans l'ordre de tir. */
+function serie(
+  ts: TypeSerie,
+  valeurs: readonly (number | null)[],
+  options?: { ordre?: number; temps?: number | null },
+): SerieSaisie {
+  return {
+    ordre: options?.ordre ?? 1,
+    typeSerie: ts,
+    temps: options?.temps ?? null,
+    coups: valeurs.map((valeur, i) => ({ ordre: i + 1, valeur })),
+  };
+}
+
+describe('génération de la structure (§5.1)', () => {
+  it('crée les séries et les emplacements de coups vides depuis la discipline', () => {
+    const precision = typeSerie({ id: 10, nom: 'Précision', scoringConfig: precisionAnneaux() });
+    const vitesse = typeSerie({
+      id: 11,
+      nom: 'Vitesse',
+      nbCoups: 5,
+      scoringConfig: precisionAnneaux(),
+    });
+    const discipline: DisciplineComplete = {
+      id: 1,
+      nom: 'ISSF 25 m',
+      // Volontairement dans le désordre : le moteur remet dans l'ordre de l'enchaînement.
+      typesSerie: [
+        { ordre: 2, typeSerie: vitesse },
+        { ordre: 1, typeSerie: precision },
+      ],
+    };
+
+    const series = genererStructure(discipline);
+
+    expect(series.map((s) => [s.ordre, s.typeSerie.nom])).toEqual([
+      [1, 'Précision'],
+      [2, 'Vitesse'],
+    ]);
+    expect(series[0]!.coups).toHaveLength(10);
+    expect(series[1]!.coups).toHaveLength(5);
+    expect(series.flatMap((s) => s.coups).every((c) => c.valeur === null)).toBe(true);
+  });
+});
+
+describe('famille precision — anneaux entiers', () => {
+  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }) });
+
+  it('somme les points et compte les 10 et les mouches', () => {
+    const resultat = calculerSerie(serie(ts, [10, 10, 9, 9, 8, 10, 7, 9, 10, 6]));
+
+    expect(resultat.total).toBe(88);
+    expect(resultat.nbDix).toBe(4);
+    expect(resultat.nbMouches).toBe(4);
+    expect(resultat.complete).toBe(true);
+  });
+
+  it('reste calculable sur une série partielle', () => {
+    const resultat = calculerSerie(
+      serie(ts, [10, 9, null, null, null, null, null, null, null, null]),
+    );
+
+    expect(resultat.total).toBe(19);
+    expect(resultat.complete).toBe(false);
+  });
+
+  it('additionne les séries pour le total du match — feuille ISSF 60 coups', () => {
+    // Six séries de 10 : 95, 96, 94, 97, 93, 98 → 573.
+    const series: number[][] = [
+      [10, 10, 10, 10, 9, 9, 9, 10, 9, 9],
+      [10, 10, 10, 10, 10, 9, 9, 9, 9, 10],
+      [9, 10, 10, 9, 9, 10, 9, 9, 10, 9],
+      [10, 10, 10, 10, 10, 10, 9, 9, 9, 10],
+      [9, 9, 10, 9, 9, 9, 10, 10, 9, 9],
+      [10, 10, 10, 10, 10, 10, 10, 9, 9, 10],
+    ];
+
+    const resultat = calculerEngagement(
+      series.map((valeurs, i) => serie(ts, valeurs, { ordre: i + 1 })),
+    );
+
+    expect(resultat.series.map((s) => s.total)).toEqual([95, 96, 94, 97, 93, 98]);
+    expect(resultat.total).toBe(573);
+    expect(resultat.complete).toBe(true);
+    expect(resultat.departConfig.derniereSerie).toBe(98);
+  });
+});
+
+describe('famille precision — décimales (finale ISSF)', () => {
+  const ts = typeSerie({ nbCoups: 5, scoringConfig: precisionDecimale() });
+
+  it('somme les décimales sans dérive de flottant', () => {
+    const resultat = calculerSerie(serie(ts, [10.9, 10.4, 9.7, 10.2, 8.8]));
+
+    expect(resultat.total).toBe(50);
+  });
+
+  it("compte la mouche au 10.9 et le « 10 » dès l'anneau", () => {
+    const resultat = calculerSerie(serie(ts, [10.9, 10.9, 10, 9.9, 10.1]));
+
+    expect(resultat.nbMouches).toBe(2);
+    expect(resultat.nbDix).toBe(4);
+  });
+});
+
+describe('nbCoupsRetenus — cas TAR (13 coups, 10 retenus)', () => {
+  const ts = typeSerie({
+    nom: 'TAR 13/10',
+    nbCoups: 13,
+    nbCoupsRetenus: 10,
+    scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }),
+  });
+
+  it('ne somme que les dix meilleurs coups', () => {
+    const resultat = calculerSerie(serie(ts, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 10, 10, 0]));
+
+    // Dix meilleurs : 10, 10, 10, 9, 8, 7, 6, 5, 4, 3 = 72
+    expect(resultat.total).toBe(72);
+    expect(resultat.coups.filter((c) => c.retenu)).toHaveLength(10);
+    expect(resultat.coups.filter((c) => !c.retenu).map((c) => c.valeur)).toEqual([2, 1, 0]);
+  });
+
+  it('ne compte les 10 et les mouches que sur les coups retenus', () => {
+    const resultat = calculerSerie(serie(ts, [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]));
+
+    expect(resultat.nbDix).toBe(10);
+    expect(resultat.nbMouches).toBe(10);
+    expect(resultat.total).toBe(100);
+  });
+
+  it('retient tous les coups renseignés quand la série est incomplète', () => {
+    const resultat = calculerSerie(
+      serie(ts, [9, 8, 7, null, null, null, null, null, null, null, null, null, null]),
+    );
+
+    expect(resultat.total).toBe(24);
+    expect(resultat.complete).toBe(false);
+  });
+});
+
+describe('famille comptage', () => {
+  it('applique « touché = valeur configurable, sinon 0 »', () => {
+    const gongs = typeSerie({
+      nom: '5 gongs',
+      familleScore: 'comptage',
+      nbCoups: 5,
+      scoringConfig: comptageTouche(20),
+    });
+
+    const resultat = calculerSerie(serie(gongs, [1, 1, 0, 1, 0]));
+
+    expect(resultat.total).toBe(60);
+    expect(resultat.nbDix).toBe(0);
+    expect(resultat.nbMouches).toBe(0);
+  });
+
+  it('somme les séries de plateaux sur le match', () => {
+    const plateaux = typeSerie({
+      nom: 'Plateaux 25',
+      familleScore: 'comptage',
+      nbCoups: 25,
+      scoringConfig: comptageTouche(1),
+    });
+    const toucher = (nb: number) =>
+      Array.from({ length: 25 }, (_, i) => (i < nb ? 1 : 0)) as number[];
+
+    const resultat = calculerEngagement([
+      serie(plateaux, toucher(23), { ordre: 1 }),
+      serie(plateaux, toucher(24), { ordre: 2 }),
+    ]);
+
+    expect(resultat.total).toBe(47);
+  });
+});
+
+describe('famille hit_factor', () => {
+  const tsv = typeSerie({
+    nom: 'TSV 12 coups',
+    familleScore: 'hit_factor',
+    nbCoups: 12,
+    scoringConfig: hitFactorZones(),
+  });
+
+  it('divise les points par le temps de la série', () => {
+    const valeurs = [5, 5, 5, 5, 5, 5, 3, 3, 2, 2, 0, 0]; // 40 points
+    const resultat = calculerSerie(serie(tsv, valeurs, { temps: 12.5 }));
+
+    expect(resultat.points).toBe(40);
+    expect(resultat.total).toBe(3.2);
+  });
+
+  it('additionne les hit factors des séries du match', () => {
+    const dix = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]; // 60 points
+    const resultat = calculerEngagement([
+      serie(tsv, dix, { ordre: 1, temps: 10 }),
+      serie(tsv, dix, { ordre: 2, temps: 20 }),
+    ]);
+
+    expect(resultat.series.map((s) => s.total)).toEqual([6, 3]);
+    expect(resultat.total).toBe(9);
+  });
+
+  it('signale un temps manquant sur une série complète', () => {
+    const dix = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
+    const anomalies = anomaliesEngagement([serie(tsv, dix, { ordre: 1, temps: null })]);
+
+    expect(anomalies).toHaveLength(1);
+    expect(anomalies[0]).toMatch(/temps manquant/);
+  });
+});
+
+describe('départage (§5.2)', () => {
+  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }) });
+
+  it('classe le total décroissant en premier', () => {
+    const a = { total: 560, departConfig: null };
+    const b = { total: 570, departConfig: null };
+
+    expect([a, b].sort((x, y) => comparerEngagements(x, y))).toEqual([b, a]);
+  });
+
+  it('sépare les ex æquo par le nombre de mouches puis de 10', () => {
+    const base = { totauxSeries: [95, 95], derniereSerie: 95 };
+    const beaucoupDeMouches = { total: 190, departConfig: { ...base, nbMouches: 8, nbDix: 12 } };
+    const peuDeMouches = { total: 190, departConfig: { ...base, nbMouches: 5, nbDix: 20 } };
+
+    expect(comparerEngagements(beaucoupDeMouches, peuDeMouches)).toBeLessThan(0);
+    expect(
+      comparerEngagements(
+        { total: 190, departConfig: { ...base, nbMouches: 5, nbDix: 20 } },
+        { total: 190, departConfig: { ...base, nbMouches: 5, nbDix: 12 } },
+      ),
+    ).toBeLessThan(0);
+  });
+
+  it('recalcule les valeurs de départage depuis les coups', () => {
+    const resultat = calculerEngagement([
+      serie(ts, [10, 10, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 1 }),
+      serie(ts, [10, 9, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 2 }),
+    ]);
+
+    expect(resultat.departConfig).toEqual({
+      nbDix: 3,
+      nbMouches: 3,
+      totauxSeries: [92, 91],
+      derniereSerie: 91,
+    });
+  });
+});
+
+describe('validation de la saisie', () => {
+  const ts = typeSerie({ nbCoups: 5, scoringConfig: precisionAnneaux() });
+
+  it('accepte une série conforme, y compris partielle', () => {
+    expect(validerSaisieSerie(ts, [10, 9, null, null, null])).toEqual([]);
+  });
+
+  it('refuse un nombre de coups incohérent', () => {
+    const erreurs = validerSaisieSerie(ts, [10, 9]);
+
+    expect(erreurs).toHaveLength(1);
+    expect(erreurs[0]!.message).toMatch(/attend 5/);
+  });
+
+  it('refuse une valeur hors du domaine autorisé', () => {
+    const erreurs = validerSaisieSerie(ts, [11, 9, 9, 9, 9]);
+
+    expect(erreurs.map((e) => e.ordre)).toEqual([1]);
+  });
+
+  it('refuse un demi-anneau quand le pas est de 1', () => {
+    expect(validerSaisieSerie(ts, [9.5, 9, 9, 9, 9])).toHaveLength(1);
+  });
+
+  it('accepte le dixième d’anneau en finale décimale', () => {
+    const finale = typeSerie({ nbCoups: 5, scoringConfig: precisionDecimale() });
+
+    expect(validerSaisieSerie(finale, [10.9, 9.5, 0.1, 10, 8.3])).toEqual([]);
+    expect(validerSaisieSerie(finale, [10.95, 9, 9, 9, 9])).toHaveLength(1);
+  });
+
+  it('exige un temps positif pour le hit factor et le refuse ailleurs', () => {
+    const tsv = typeSerie({
+      familleScore: 'hit_factor',
+      nbCoups: 2,
+      scoringConfig: hitFactorZones(),
+    });
+
+    expect(validerSaisieSerie(tsv, [5, 5], 12.5)).toEqual([]);
+    expect(validerSaisieSerie(tsv, [5, 5], -1)).toHaveLength(1);
+    expect(validerSaisieSerie(ts, [9, 9, 9, 9, 9], 10)).toHaveLength(1);
+  });
+});

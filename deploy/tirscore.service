@@ -1,0 +1,45 @@
+[Unit]
+Description=TirScore — serveur de gestion des résultats de tir
+Documentation=file:/opt/tirscore/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tirscore
+Group=tirscore
+WorkingDirectory=/opt/tirscore/packages/server
+ExecStart=/usr/bin/node /opt/tirscore/packages/server/dist/index.js
+
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+Environment=PORT=443
+# Sur SSD, pas sur la carte SD : les écritures de base de données usent les cartes (§7).
+Environment=DATABASE_FILE=/srv/tirscore/data/tirscore.sqlite
+Environment=STATIC_DIR=/opt/tirscore/packages/client/dist
+# Certificat mkcert émis pour le nom tirscore.local, jamais pour une IP (§8).
+Environment=TLS_KEY_FILE=/etc/tirscore/certs/tirscore.local-key.pem
+Environment=TLS_CERT_FILE=/etc/tirscore/certs/tirscore.local.pem
+Environment=LOG_LEVEL=info
+
+# Écouter le port 443 sans être root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Redémarrage automatique : la machine vit au club, sans personne pour la surveiller (§7).
+Restart=always
+RestartSec=3
+
+# Durcissement raisonnable pour un service local.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/tirscore/data
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tirscore
+
+[Install]
+WantedBy=multi-user.target
