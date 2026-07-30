@@ -33,6 +33,9 @@ coverage/
 *.log
 npm-debug.log*
 
+# Réglages locaux d'outillage
+.claude/settings.local.json
+
 # OS / éditeurs
 Thumbs.db
 .DS_Store
