@@ -104,8 +104,9 @@ Toutes les variables sont optionnelles et validées au démarrage
 - **Pas de linter.** Le critère directeur du projet est le minimum de pièces mobiles ; TypeScript en
   mode strict (`noUncheckedIndexedAccess` compris) et Prettier couvrent l'essentiel sans une
   configuration de plus à entretenir.
-- **Pas de routeur côté client.** La navigation reste un simple sélecteur d'onglets tant que le
-  découpage des écrans n'est pas arrêté (étapes 3 à 5 du §10).
+- **React Router côté client.** L'application d'administration a besoin d'URL adressables (une
+  feuille de match, un classement filtré se partagent par lien). C'est la seule dépendance de
+  confort ajoutée.
 - **`better-sqlite3` est synchrone.** Les services utilisent `.all()` / `.get()` / `.run()` plutôt
   que `await` — c'est aussi ce qu'exige `db.transaction()`, dont le corps doit être synchrone.
 
@@ -115,24 +116,36 @@ Suivant le découpage du §10 :
 
 | Étape | État |
 |---|---|
-| 1. Socle & référentiel | Schéma complet, migrations. API : **création et lecture seulement** — ni modification ni suppression, et aucun formulaire côté client |
-| 2. Moteur de score | Trois familles, génération de structure, départage, 52 tests |
-| 3. Compétitions & matchs | Création, disciplines, postes, engagements avec cohérences vérifiées. Mêmes limites qu'à l'étape 1 |
-| 4. API de saisie + PWA | API et file hors-ligne en place ; écran de saisie à l'état de squelette |
-| 5. Classements & exports | Calcul complet (catégories, NC, départage) ; exports à faire |
+| 1. Socle & référentiel | Schéma complet, migrations, CRUD complet (API et écrans) : clubs, tireurs, stands et postes, types de série, disciplines |
+| 2. Moteur de score | Trois familles, génération de structure, départage, tests unitaires |
+| 3. Compétitions & matchs | CRUD complet, plan des postes, affectation des tireurs, cohérences vérifiées |
+| 4. API de saisie + PWA | API et file hors-ligne en place ; écran de saisie fonctionnel, à affiner en conditions réelles |
+| 5. Classements & exports | Calcul complet (catégories, NC, départage) et consultation ; exports à faire |
 | 6. Déploiement Pi & réseau | Procédure et unité systemd écrites, non encore exécutées sur un Pi |
 | 7. Live (optionnel) | Non commencé — rafraîchissement périodique d'abord, comme prévu |
 
-## Ce qui manque pour administrer l'application
+## Suppression : la cascade est totale
 
-L'écran d'administration décrit au §2 n'existe pas encore. Concrètement, il reste à faire :
+**Choix assumé : supprimer une entité emporte tout ce qui en dépend, coups compris.** Supprimer un
+club efface ses tireurs, donc leurs engagements et leurs résultats. Rien n'est archivé, rien n'est
+récupérable — seule la sauvegarde du fichier SQLite protège (voir [`deploy`](deploy)).
 
-- **API** : les routes `PATCH` et `DELETE` de chaque entité du référentiel, avec les règles de
-  suppression à trancher (que devient un tireur qui a des engagements ? un match déjà saisi ?).
-- **Client** : les formulaires de création et de modification, et la navigation qui va avec — ce
-  qui suppose d'introduire un routeur, aujourd'hui volontairement absent.
+Deux garde-fous compensent :
 
-En attendant, le référentiel se peuple par `npm run db:seed` ou par appels directs à l'API.
+- `GET /<entité>/:id/impact-suppression` compte ce que l'opération détruirait.
+- L'interface interroge cette route au premier clic et affiche le décompte — « 4 tireurs,
+  10 engagements, 600 coups saisis » — avant de demander confirmation.
+
+Deux opérations sont dangereuses sans être des suppressions, et sont donc annoncées de la même
+façon :
+
+- **Réduire le nombre de postes d'un stand** supprime les engagements qui occupaient les postes
+  retirés. Les postes conservés gardent leur identité.
+- **Retirer une discipline d'un match** supprime les engagements qui la tiraient : aucune clé
+  étrangère ne garantit cet invariant, c'est le serveur qui le maintient.
+
+Enfin, **changer la discipline d'un engagement** régénère sa structure de séries et perd les coups.
+Le serveur refuse l'opération en `409` tant qu'un coup existe ; l'interface propose alors de forcer.
 
 ## Points ouverts
 

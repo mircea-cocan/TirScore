@@ -1,11 +1,29 @@
 import type {
   Classement,
   ClassementConfig,
+  ClubCreation,
+  ClubModification,
+  CompetitionCreation,
+  CompetitionModification,
   DepartConfig,
   DisciplineComplete,
+  DisciplineCreation,
+  DisciplineModification,
+  EngagementCreation,
+  EngagementModification,
+  MatchCreation,
+  MatchModification,
   SerieCalculee,
+  Sexe,
   SoumissionSerie,
+  StandCreation,
+  StandModification,
+  TireurCreation,
+  TireurModification,
+  TypeCompetition,
   TypeSerie,
+  TypeSerieCreation,
+  TypeSerieModification,
 } from '@tirscore/shared';
 
 /**
@@ -32,10 +50,7 @@ export class ErreurApi extends Error {
 async function appeler<T>(chemin: string, options?: RequestInit): Promise<T> {
   const reponse = await fetch(`${BASE}${chemin}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
   });
 
   if (!reponse.ok) {
@@ -52,11 +67,19 @@ async function appeler<T>(chemin: string, options?: RequestInit): Promise<T> {
     );
   }
 
+  // 204 sur les suppressions : pas de corps à décoder.
+  if (reponse.status === 204) return undefined as T;
   return (await reponse.json()) as T;
 }
 
+const envoyer = <T>(methode: string, chemin: string, corps?: unknown) =>
+  appeler<T>(chemin, {
+    method: methode,
+    ...(corps === undefined ? {} : { body: JSON.stringify(corps) }),
+  });
+
 // ---------------------------------------------------------------------------
-// Formes des réponses (sous-ensemble utile au client)
+// Formes des réponses
 // ---------------------------------------------------------------------------
 
 export interface Sante {
@@ -64,23 +87,48 @@ export interface Sante {
   horodatage: string;
 }
 
-export interface TireurListe {
+export interface Club {
+  id: number;
+  nom: string;
+  affiliation: string | null;
+}
+
+export interface Tireur {
   id: number;
   licence: string;
   nom: string;
   prenom: string;
-  clubNom: string;
+  sexe: Sexe;
+  dateNaissance: string;
+  clubId: number;
+  clubNom?: string;
 }
 
-export interface StandListe {
+export interface Poste {
+  id: number;
+  standId: number;
+  numero: number;
+}
+
+export interface Stand {
   id: number;
   nom: string;
   distance: number;
-  postes: Array<{ id: number; numero: number }>;
+  postes: Poste[];
+}
+
+export interface Competition {
+  id: number;
+  nom: string;
+  type: TypeCompetition;
+  annee: number;
+  classementConfig: ClassementConfig;
 }
 
 export interface MatchListe {
   id: number;
+  competitionId: number;
+  standId: number;
   moment: string;
   libelleCreneau: string | null;
   competitionNom: string;
@@ -89,13 +137,22 @@ export interface MatchListe {
 
 export interface MatchDetail {
   id: number;
+  competitionId: number;
+  standId: number;
   moment: string;
+  libelleCreneau: string | null;
+  competition: Competition;
+  stand: { id: number; nom: string; distance: number };
   disciplines: Array<{ id: number; nom: string }>;
-  postes: Array<{ id: number; numero: number }>;
+  postes: Poste[];
 }
 
 export interface EngagementListe {
   id: number;
+  tireurId: number;
+  disciplineId: number;
+  posteId: number;
+  relais: number | null;
   totalCalcule: number | null;
   version: number;
   tireur: { id: number; licence: string; nom: string; prenom: string };
@@ -105,8 +162,11 @@ export interface EngagementListe {
 
 export interface EngagementDetail {
   id: number;
+  tireurId: number;
   matchId: number;
+  disciplineId: number;
   posteId: number;
+  relais: number | null;
   version: number;
   total: number;
   complete: boolean;
@@ -131,6 +191,15 @@ export interface ReponseClassement {
   classements: Classement[];
 }
 
+/** Ce qu'une suppression emporte, la cascade étant totale. */
+export interface ImpactSuppression {
+  tireurs: number;
+  disciplines: number;
+  matchs: number;
+  engagements: number;
+  coups: number;
+}
+
 // ---------------------------------------------------------------------------
 // Points d'accès
 // ---------------------------------------------------------------------------
@@ -138,31 +207,102 @@ export interface ReponseClassement {
 export const api = {
   sante: () => appeler<Sante>('/sante'),
 
-  tireurs: () => appeler<TireurListe[]>('/tireurs'),
-  stands: () => appeler<StandListe[]>('/stands'),
-  disciplines: () => appeler<DisciplineComplete[]>('/disciplines'),
-  competitions: () =>
-    appeler<Array<{ id: number; nom: string; annee: number; type: string }>>('/competitions'),
+  clubs: {
+    lister: () => appeler<Club[]>('/clubs'),
+    lire: (id: number) => appeler<Club>(`/clubs/${id}`),
+    creer: (payload: ClubCreation) => envoyer<Club>('POST', '/clubs', payload),
+    modifier: (id: number, payload: ClubModification) =>
+      envoyer<Club>('PATCH', `/clubs/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/clubs/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/clubs/${id}`),
+  },
 
-  matchs: () => appeler<MatchListe[]>('/matchs'),
-  match: (id: number) => appeler<MatchDetail>(`/matchs/${id}`),
-  engagementsDuMatch: (id: number) => appeler<EngagementListe[]>(`/matchs/${id}/engagements`),
+  tireurs: {
+    lister: () => appeler<Tireur[]>('/tireurs'),
+    lire: (id: number) => appeler<Tireur>(`/tireurs/${id}`),
+    creer: (payload: TireurCreation) => envoyer<Tireur>('POST', '/tireurs', payload),
+    modifier: (id: number, payload: TireurModification) =>
+      envoyer<Tireur>('PATCH', `/tireurs/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/tireurs/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/tireurs/${id}`),
+  },
 
-  engagement: (id: number) => appeler<EngagementDetail>(`/engagements/${id}`),
-  engagementCourantDuPoste: (posteId: number) =>
-    appeler<{ engagementId: number; version: number; tireur: { nom: string; prenom: string } }>(
-      `/postes/${posteId}/engagement-courant`,
-    ),
+  stands: {
+    lister: () => appeler<Stand[]>('/stands'),
+    lire: (id: number) => appeler<Stand>(`/stands/${id}`),
+    creer: (payload: StandCreation) => envoyer<Stand>('POST', '/stands', payload),
+    modifier: (id: number, payload: StandModification) =>
+      envoyer<Stand>('PATCH', `/stands/${id}`, payload),
+    redimensionner: (id: number, nbPostes: number) =>
+      envoyer<{ id: number; postes: Poste[] }>('PUT', `/stands/${id}/postes`, { nbPostes }),
+    impact: (id: number) => appeler<ImpactSuppression>(`/stands/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/stands/${id}`),
+  },
 
-  /** Le geste central du smartphone : soumettre une série complète (§6.2). */
-  soumettreSerie: (engagementId: number, ordre: number, soumission: SoumissionSerie) =>
-    appeler<ReponseSoumission>(`/engagements/${engagementId}/series/${ordre}/coups`, {
-      method: 'PUT',
-      body: JSON.stringify(soumission),
-    }),
+  typesSerie: {
+    lister: () => appeler<TypeSerie[]>('/types-serie'),
+    lire: (id: number) => appeler<TypeSerie>(`/types-serie/${id}`),
+    creer: (payload: TypeSerieCreation) => envoyer<TypeSerie>('POST', '/types-serie', payload),
+    modifier: (id: number, payload: TypeSerieModification) =>
+      envoyer<TypeSerie>('PATCH', `/types-serie/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/types-serie/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/types-serie/${id}`),
+  },
 
-  classement: (competitionId: number, disciplineId: number) =>
-    appeler<ReponseClassement>(
-      `/competitions/${competitionId}/classement?discipline=${disciplineId}`,
-    ),
+  disciplines: {
+    lister: () => appeler<DisciplineComplete[]>('/disciplines'),
+    lire: (id: number) => appeler<DisciplineComplete>(`/disciplines/${id}`),
+    creer: (payload: DisciplineCreation) =>
+      envoyer<DisciplineComplete>('POST', '/disciplines', payload),
+    modifier: (id: number, payload: DisciplineModification) =>
+      envoyer<DisciplineComplete>('PATCH', `/disciplines/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/disciplines/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/disciplines/${id}`),
+  },
+
+  competitions: {
+    lister: () => appeler<Competition[]>('/competitions'),
+    lire: (id: number) => appeler<Competition>(`/competitions/${id}`),
+    creer: (payload: CompetitionCreation) => envoyer<Competition>('POST', '/competitions', payload),
+    modifier: (id: number, payload: CompetitionModification) =>
+      envoyer<Competition>('PATCH', `/competitions/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/competitions/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/competitions/${id}`),
+    classement: (id: number, disciplineId: number) =>
+      appeler<ReponseClassement>(`/competitions/${id}/classement?discipline=${disciplineId}`),
+  },
+
+  matchs: {
+    lister: () => appeler<MatchListe[]>('/matchs'),
+    lire: (id: number) => appeler<MatchDetail>(`/matchs/${id}`),
+    creer: (payload: MatchCreation) => envoyer<MatchListe>('POST', '/matchs', payload),
+    modifier: (id: number, payload: MatchModification) =>
+      envoyer<MatchListe>('PATCH', `/matchs/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/matchs/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/matchs/${id}`),
+
+    engagements: (id: number) => appeler<EngagementListe[]>(`/matchs/${id}/engagements`),
+    engager: (id: number, payload: EngagementCreation) =>
+      envoyer<{ id: number }>('POST', `/matchs/${id}/engagements`, payload),
+  },
+
+  engagements: {
+    lire: (id: number) => appeler<EngagementDetail>(`/engagements/${id}`),
+    modifier: (id: number, payload: EngagementModification) =>
+      envoyer<EngagementListe>('PATCH', `/engagements/${id}`, payload),
+    impact: (id: number) => appeler<ImpactSuppression>(`/engagements/${id}/impact-suppression`),
+    supprimer: (id: number) => envoyer<void>('DELETE', `/engagements/${id}`),
+    recalculer: (id: number) => envoyer<{ total: number }>('POST', `/engagements/${id}/recalculer`),
+
+    /** Le geste central du smartphone : soumettre une série complète (§6.2). */
+    soumettreSerie: (id: number, ordre: number, soumission: SoumissionSerie) =>
+      envoyer<ReponseSoumission>('PUT', `/engagements/${id}/series/${ordre}/coups`, soumission),
+  },
+
+  postes: {
+    engagementCourant: (id: number) =>
+      appeler<{ engagementId: number; version: number; tireur: { nom: string; prenom: string } }>(
+        `/postes/${id}/engagement-courant`,
+      ),
+  },
 };

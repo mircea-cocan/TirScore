@@ -131,7 +131,9 @@ export async function routesReferentiel(app: FastifyInstance): Promise<void> {
       if (nbPostes && nbPostes > 0) {
         // Confort : créer un stand avec ses postes numérotés de 1 à N en une seule requête.
         tx.insert(poste)
-          .values(Array.from({ length: nbPostes }, (_, i) => ({ standId: ligne.id, numero: i + 1 })))
+          .values(
+            Array.from({ length: nbPostes }, (_, i) => ({ standId: ligne.id, numero: i + 1 })),
+          )
           .run();
       }
       return ligne;
@@ -164,7 +166,9 @@ export async function routesReferentiel(app: FastifyInstance): Promise<void> {
         .orderBy(asc(poste.numero))
         .all();
 
-      tx.delete(poste).where(and(eq(poste.standId, id), gt(poste.numero, nbPostes))).run();
+      tx.delete(poste)
+        .where(and(eq(poste.standId, id), gt(poste.numero, nbPostes)))
+        .run();
 
       const manquants = Array.from({ length: nbPostes }, (_, i) => i + 1).filter(
         (numero) => !existants.some((p) => p.numero === numero),

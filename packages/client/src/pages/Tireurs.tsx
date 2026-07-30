@@ -1,0 +1,209 @@
+import { trancheAge, type Sexe } from '@tirscore/shared';
+import { useState, type FormEvent } from 'react';
+import { api, type Tireur } from '../api/client.js';
+import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import {
+  BarreActions,
+  ChampSelection,
+  ChampTexte,
+  MessageErreur,
+} from '../composants/Formulaire.js';
+import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { messageDErreur, useChargement } from '../hooks/useChargement.js';
+
+const ANNEE_COURANTE = new Date().getFullYear();
+
+/**
+ * Tireurs, identifiés par leur licence.
+ * La catégorie affichée est **dérivée** de la date de naissance : elle n'est jamais stockée (§4.2).
+ */
+export function Tireurs() {
+  const tireurs = useChargement(() => api.tireurs.lister());
+  const clubs = useChargement(() => api.clubs.lister());
+  const [edite, setEdite] = useState<Tireur | 'nouveau' | null>(null);
+  const [filtre, setFiltre] = useState('');
+
+  if (tireurs.chargement && !tireurs.donnees) return <Chargement />;
+
+  const listeClubs = clubs.donnees ?? [];
+  const recherche = filtre.trim().toLowerCase();
+  const visibles = (tireurs.donnees ?? []).filter((t) =>
+    recherche === '' ? true : `${t.nom} ${t.prenom} ${t.licence}`.toLowerCase().includes(recherche),
+  );
+
+  return (
+    <Page
+      titre="Tireurs"
+      description={`Catégories d’âge calculées pour l’année ${ANNEE_COURANTE}.`}
+      action={
+        <button
+          type="button"
+          onClick={() => setEdite('nouveau')}
+          disabled={listeClubs.length === 0}
+        >
+          Nouveau tireur
+        </button>
+      }
+    >
+      <MessageErreur message={tireurs.erreur} />
+
+      {listeClubs.length === 0 && (
+        <EtatVide message="Créer d’abord un club : un tireur y est rattaché." />
+      )}
+
+      {edite && (
+        <FormulaireTireur
+          tireur={edite === 'nouveau' ? null : edite}
+          clubs={listeClubs}
+          onTermine={() => {
+            setEdite(null);
+            tireurs.recharger();
+          }}
+          onAnnule={() => setEdite(null)}
+        />
+      )}
+
+      {tireurs.donnees && tireurs.donnees.length > 0 && (
+        <Carte>
+          <ChampTexte
+            libelle="Rechercher"
+            valeur={filtre}
+            onChange={setFiltre}
+            placeholder="Nom, prénom ou licence"
+          />
+          <table className="tableau">
+            <thead>
+              <tr>
+                <th>Licence</th>
+                <th>Nom</th>
+                <th>Club</th>
+                <th>Catégorie</th>
+                <th className="colonne-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibles.map((tireur) => (
+                <tr key={tireur.id}>
+                  <td>{tireur.licence}</td>
+                  <td>
+                    {tireur.nom} {tireur.prenom}
+                  </td>
+                  <td>{tireur.clubNom ?? '—'}</td>
+                  <td>{categorieLisible(tireur)}</td>
+                  <td className="colonne-actions">
+                    <button type="button" onClick={() => setEdite(tireur)}>
+                      Modifier
+                    </button>
+                    <BoutonSuppression
+                      libelle={`le tireur ${tireur.nom} ${tireur.prenom}`}
+                      chargerImpact={() => api.tireurs.impact(tireur.id)}
+                      supprimer={() => api.tireurs.supprimer(tireur.id)}
+                      onSupprime={tireurs.recharger}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visibles.length === 0 && <p className="secondaire">Aucun tireur ne correspond.</p>}
+        </Carte>
+      )}
+    </Page>
+  );
+}
+
+function categorieLisible(tireur: Tireur): string {
+  try {
+    const tranche = trancheAge(tireur.dateNaissance, ANNEE_COURANTE);
+    return `${tireur.sexe === 'F' ? 'Dame' : 'Homme'} ${tranche.libelle}`;
+  } catch {
+    return '—';
+  }
+}
+
+function FormulaireTireur({
+  tireur,
+  clubs,
+  onTermine,
+  onAnnule,
+}: {
+  tireur: Tireur | null;
+  clubs: Array<{ id: number; nom: string }>;
+  onTermine: () => void;
+  onAnnule: () => void;
+}) {
+  const [licence, setLicence] = useState(tireur?.licence ?? '');
+  const [nom, setNom] = useState(tireur?.nom ?? '');
+  const [prenom, setPrenom] = useState(tireur?.prenom ?? '');
+  const [sexe, setSexe] = useState<Sexe>(tireur?.sexe ?? 'H');
+  const [dateNaissance, setDateNaissance] = useState(tireur?.dateNaissance ?? '');
+  const [clubId, setClubId] = useState<number>(tireur?.clubId ?? clubs[0]?.id ?? 0);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+
+  async function enregistrer(evenement: FormEvent) {
+    evenement.preventDefault();
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const payload = { licence, nom, prenom, sexe, dateNaissance, clubId };
+      if (tireur) await api.tireurs.modifier(tireur.id, payload);
+      else await api.tireurs.creer(payload);
+      onTermine();
+    } catch (e: unknown) {
+      setErreur(messageDErreur(e));
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  return (
+    <Carte titre={tireur ? `Modifier ${tireur.nom} ${tireur.prenom}` : 'Nouveau tireur'}>
+      <form onSubmit={(e) => void enregistrer(e)}>
+        <div className="grille-champs">
+          <ChampTexte
+            libelle="N° de licence"
+            valeur={licence}
+            onChange={setLicence}
+            requis
+            aide="Identifiant métier du tireur, unique"
+          />
+          <ChampTexte libelle="Nom" valeur={nom} onChange={setNom} requis />
+          <ChampTexte libelle="Prénom" valeur={prenom} onChange={setPrenom} requis />
+          <ChampSelection
+            libelle="Sexe"
+            valeur={sexe}
+            options={[
+              { valeur: 'H' as Sexe, libelle: 'Homme' },
+              { valeur: 'F' as Sexe, libelle: 'Dame' },
+            ]}
+            onChange={setSexe}
+          />
+          <ChampTexte
+            libelle="Date de naissance"
+            type="date"
+            valeur={dateNaissance}
+            onChange={setDateNaissance}
+            requis
+            aide="La catégorie d’âge en découle, elle n’est jamais stockée"
+          />
+          <ChampSelection
+            libelle="Club"
+            valeur={clubId}
+            options={clubs.map((c) => ({ valeur: c.id, libelle: c.nom }))}
+            onChange={setClubId}
+          />
+        </div>
+        <MessageErreur message={erreur} />
+        <BarreActions>
+          <button type="submit" className="principal" disabled={enCours}>
+            {enCours ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+          <button type="button" onClick={onAnnule}>
+            Annuler
+          </button>
+        </BarreActions>
+      </form>
+    </Carte>
+  );
+}

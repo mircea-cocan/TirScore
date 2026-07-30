@@ -75,18 +75,33 @@ body {
 
 .onglets {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  margin: 14px 0;
+  margin: 14px 0 0;
+}
+
+.onglets.secondaires {
+  margin-bottom: 14px;
 }
 
 .onglet {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 90px;
   min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--trait);
   border-radius: var(--rayon);
   background: var(--fond-carte);
   color: var(--texte-secondaire);
   font-size: 1rem;
+  text-decoration: none;
+}
+
+.onglets.secondaires .onglet {
+  min-height: 36px;
+  font-size: 0.9rem;
 }
 
 .onglet.actif {
@@ -125,29 +140,117 @@ code {
   font-size: 0.9em;
 }
 
+/* En-tête de page et boutons génériques */
+.entete-page {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.entete-page h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.entete-page p {
+  margin: 4px 0 0;
+}
+
+button,
+.bouton {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond-actif);
+  color: var(--texte);
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button:hover:not(:disabled),
+.bouton:hover {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.principal {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121c;
+  font-weight: 600;
+}
+
+button.danger {
+  color: var(--erreur);
+  border-color: color-mix(in srgb, var(--erreur) 45%, var(--trait));
+}
+
+button.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--erreur) 18%, var(--fond-actif));
+  border-color: var(--erreur);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.colonne-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.etat-vide {
+  text-align: center;
+  color: var(--texte-secondaire);
+}
+
 /* Compteurs du référentiel */
 .compteurs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
-  margin: 0;
 }
 
 .compteur {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   background: var(--fond-actif);
+  border: 1px solid transparent;
   border-radius: var(--rayon);
-  padding: 10px;
+  padding: 12px;
   text-align: center;
+  text-decoration: none;
+  color: inherit;
 }
 
-.compteur dt {
+.compteur:hover {
+  border-color: var(--accent);
+}
+
+.compteur .libelle {
   color: var(--texte-secondaire);
   font-size: 0.8rem;
 }
 
-.compteur dd {
-  margin: 4px 0 0;
-  font-size: 1.4rem;
+.compteur .valeur {
+  font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -169,17 +272,230 @@ code {
 }
 
 .champ select,
-.champ input {
+.champ input,
+.champ textarea {
   display: block;
   width: 100%;
   min-height: 44px;
   margin-top: 4px;
-  padding: 0 10px;
+  padding: 8px 10px;
   background: var(--fond);
   color: var(--texte);
   border: 1px solid var(--trait);
   border-radius: var(--rayon);
   font-size: 1rem;
+  font-family: inherit;
+}
+
+.champ .aide {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--texte-secondaire);
+}
+
+.grille-champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 12px;
+}
+
+/* Sélection multiple ordonnée */
+.cases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.case {
+  min-height: 38px;
+  gap: 6px;
+}
+
+.case.cochee {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--fond-actif));
+}
+
+.rang {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #06121c;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* Enchaînement des types de série d'une discipline */
+.enchainement {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.enchainement li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--trait);
+}
+
+.enchainement .retirer {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 0 10px;
+  color: var(--erreur);
+}
+
+.repetition {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.repetition input {
+  width: 70px;
+  min-height: 40px;
+  padding: 0 8px;
+  background: var(--fond);
+  color: var(--texte);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+
+/* Avertissements et confirmations de suppression */
+.avertissement {
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: var(--rayon);
+  border: 1px solid color-mix(in srgb, var(--erreur) 40%, var(--trait));
+  background: color-mix(in srgb, var(--erreur) 10%, transparent);
+  font-size: 0.9rem;
+}
+
+.apercu {
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: var(--rayon);
+  background: var(--fond-actif);
+  font-size: 0.9rem;
+}
+
+.voile {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 60%);
+}
+
+.confirmation {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--erreur);
+  border-radius: var(--rayon);
+  background: color-mix(in srgb, var(--erreur) 8%, var(--fond-carte));
+}
+
+.voile .confirmation {
+  margin: 0;
+  width: min(420px, 100%);
+  padding: 18px;
+  background: color-mix(in srgb, var(--erreur) 8%, var(--fond-carte));
+  box-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+  text-align: left;
+}
+
+.confirmation p {
+  margin: 0 0 8px;
+}
+
+.impact {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+/* Étiquettes, postes, plan de match */
+.etiquettes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.etiquettes li {
+  padding: 4px 10px;
+  border: 1px solid var(--trait);
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.postes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.poste {
+  min-width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-postes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plan-poste {
+  width: 100%;
+  min-height: 76px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px;
+  text-align: left;
+  background: var(--fond);
+}
+
+.plan-poste.occupe {
+  background: var(--fond-actif);
+  border-color: color-mix(in srgb, var(--succes) 45%, var(--trait));
+}
+
+.plan-poste .numero {
+  font-size: 0.75rem;
+  color: var(--texte-secondaire);
+}
+
+.plan-poste .nom {
+  font-weight: 600;
 }
 
 .filtres {
@@ -317,4 +633,19 @@ code {
 
 .tableau tr.non-classe {
   color: var(--texte-secondaire);
+}
+
+.tableau td.colonne-actions,
+.tableau th.colonne-actions {
+  text-align: right;
+}
+
+.tableau td.colonne-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Le tableau ne doit jamais élargir la page : il défile dans sa carte. */
+.carte {
+  overflow-x: auto;
 }

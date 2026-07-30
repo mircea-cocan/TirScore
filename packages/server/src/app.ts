@@ -85,13 +85,26 @@ export async function construireApp(options: OptionsApp): Promise<FastifyInstanc
 
   const staticDir = options.staticDir === undefined ? env.STATIC_DIR : options.staticDir;
   if (staticDir && existsSync(staticDir)) {
-    await app.register(statiques, { root: path.resolve(staticDir), wildcard: false });
-    // Repli SPA : toute route inconnue hors /api renvoie l'index, la PWA gère le routage.
+    // `wildcard: true` (défaut) résout le fichier à chaque requête. Avec `wildcard: false`, le
+    // plugin énumère le dossier au démarrage : déposer un nouveau build sur le Pi sans redémarrer
+    // le service ferait retomber les nouveaux fichiers sur le repli SPA, servis en text/html.
+    await app.register(statiques, { root: path.resolve(staticDir) });
+
+    // Repli SPA : les routes du navigateur (/tireurs, /matchs/3…) doivent rendre l'index, le
+    // routage vivant côté client.
     app.setNotFoundHandler((requete, reponse) => {
       if (requete.url.startsWith('/api')) {
         return reponse
           .status(404)
           .send({ erreur: 'introuvable', message: `Route inconnue : ${requete.url}` });
+      }
+      // Un chemin qui porte une extension vise un fichier : le manquer est une vraie erreur, pas
+      // une route applicative. Renvoyer l'index masquerait un déploiement incomplet.
+      const dernierSegment = requete.url.split('?')[0]?.split('/').at(-1) ?? '';
+      if (dernierSegment.includes('.')) {
+        return reponse
+          .status(404)
+          .send({ erreur: 'introuvable', message: `Fichier absent : ${requete.url}` });
       }
       return reponse.sendFile('index.html');
     });

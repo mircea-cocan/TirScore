@@ -1,0 +1,239 @@
+import {
+  classementConfigSchema,
+  type AxeCategorie,
+  type ClassementConfig,
+  type OperationAgregation,
+  type TypeCompetition,
+} from '@tirscore/shared';
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { api, type Competition } from '../api/client.js';
+import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import {
+  BarreActions,
+  ChampNombre,
+  ChampSelection,
+  ChampSelectionMultiple,
+  ChampTexte,
+  MessageErreur,
+} from '../composants/Formulaire.js';
+import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { messageDErreur, useChargement } from '../hooks/useChargement.js';
+
+const LIBELLE_OPERATION: Record<OperationAgregation, string> = {
+  somme: 'somme',
+  moyenne: 'moyenne',
+  meilleur: 'meilleur',
+};
+
+/**
+ * Compétitions. La règle de classement est un paramètre de la compétition, commun à toutes ses
+ * disciplines : N matchs retenus + opération, axes de catégorie, seuil d'éligibilité (§5.5).
+ */
+export function Competitions() {
+  const { donnees, chargement, erreur, recharger } = useChargement(() => api.competitions.lister());
+  const [edite, setEdite] = useState<Competition | 'nouveau' | null>(null);
+
+  if (chargement && !donnees) return <Chargement />;
+
+  return (
+    <Page
+      titre="Compétitions"
+      description="Le cadre qui regroupe des matchs et au sein duquel on établit les classements."
+      action={
+        <button type="button" onClick={() => setEdite('nouveau')}>
+          Nouvelle compétition
+        </button>
+      }
+    >
+      <MessageErreur message={erreur} />
+
+      {edite && (
+        <FormulaireCompetition
+          competition={edite === 'nouveau' ? null : edite}
+          onTermine={() => {
+            setEdite(null);
+            recharger();
+          }}
+          onAnnule={() => setEdite(null)}
+        />
+      )}
+
+      {donnees?.length === 0 ? (
+        <EtatVide message="Aucune compétition enregistrée." />
+      ) : (
+        donnees?.map((competition) => (
+          <Carte key={competition.id}>
+            <div className="entete-serie">
+              <h3>
+                {competition.nom}{' '}
+                <span className="secondaire">
+                  · {competition.annee} · {competition.type}
+                </span>
+              </h3>
+              <div className="colonne-actions">
+                <Link className="bouton" to={`/classements?competition=${competition.id}`}>
+                  Classement
+                </Link>
+                <button type="button" onClick={() => setEdite(competition)}>
+                  Modifier
+                </button>
+                <BoutonSuppression
+                  libelle={`la compétition « ${competition.nom} »`}
+                  chargerImpact={() => api.competitions.impact(competition.id)}
+                  supprimer={() => api.competitions.supprimer(competition.id)}
+                  onSupprime={recharger}
+                />
+              </div>
+            </div>
+            <p className="secondaire">{decrireRegle(competition.classementConfig)}</p>
+          </Carte>
+        ))
+      )}
+    </Page>
+  );
+}
+
+/** Traduit la configuration de classement en une phrase lisible par l'organisateur. */
+export function decrireRegle(config: ClassementConfig): string {
+  const { n, operation } = config.agregation;
+  const seuil = config.seuilParticipations ?? n;
+  const axes =
+    config.axes.length === 0
+      ? 'toutes catégories confondues'
+      : `par ${config.axes.map((a) => (a === 'sexe' ? 'sexe' : 'âge')).join(' × ')}`;
+
+  return `${LIBELLE_OPERATION[operation]} des ${n} meilleur${n > 1 ? 's' : ''} match${
+    n > 1 ? 's' : ''
+  }, ${axes} · non classé en dessous de ${seuil} participation${seuil > 1 ? 's' : ''}`;
+}
+
+function FormulaireCompetition({
+  competition,
+  onTermine,
+  onAnnule,
+}: {
+  competition: Competition | null;
+  onTermine: () => void;
+  onAnnule: () => void;
+}) {
+  const config = competition?.classementConfig;
+  const [nom, setNom] = useState(competition?.nom ?? '');
+  const [type, setType] = useState<TypeCompetition>(competition?.type ?? 'interne');
+  const [annee, setAnnee] = useState<number | null>(competition?.annee ?? new Date().getFullYear());
+  const [axes, setAxes] = useState<AxeCategorie[]>(config?.axes ?? []);
+  const [n, setN] = useState<number | null>(config?.agregation.n ?? 3);
+  const [operation, setOperation] = useState<OperationAgregation>(
+    config?.agregation.operation ?? 'moyenne',
+  );
+  const [seuil, setSeuil] = useState<number | null>(config?.seuilParticipations ?? null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+
+  async function enregistrer(evenement: FormEvent) {
+    evenement.preventDefault();
+    if (annee === null || n === null) return;
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const classementConfig = classementConfigSchema.parse({
+        axes,
+        agregation: { n, operation },
+        seuilParticipations: seuil,
+      });
+      const payload = { nom, type, annee, classementConfig };
+      if (competition) await api.competitions.modifier(competition.id, payload);
+      else await api.competitions.creer(payload);
+      onTermine();
+    } catch (e: unknown) {
+      setErreur(messageDErreur(e));
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const apercu = classementConfigSchema.safeParse({
+    axes,
+    agregation: { n: n ?? 1, operation },
+    seuilParticipations: seuil,
+  });
+
+  return (
+    <Carte titre={competition ? `Modifier « ${competition.nom} »` : 'Nouvelle compétition'}>
+      <form onSubmit={(e) => void enregistrer(e)}>
+        <div className="grille-champs">
+          <ChampTexte libelle="Nom" valeur={nom} onChange={setNom} requis />
+          <ChampSelection
+            libelle="Type"
+            valeur={type}
+            options={[
+              { valeur: 'interne' as TypeCompetition, libelle: 'Interne (annuelle)' },
+              { valeur: 'interclub' as TypeCompetition, libelle: 'Interclub (ouverte)' },
+            ]}
+            onChange={setType}
+          />
+          <ChampNombre
+            libelle="Année de référence"
+            valeur={annee}
+            onChange={setAnnee}
+            min={1900}
+            max={2200}
+            requis
+            aide="Sert à dériver les catégories d’âge"
+          />
+        </div>
+
+        <h4>Règle de classement</h4>
+        <div className="grille-champs">
+          <ChampNombre
+            libelle="Matchs retenus (N)"
+            valeur={n}
+            onChange={setN}
+            min={1}
+            requis
+            aide="Interne : 3. Interclub : 1."
+          />
+          <ChampSelection
+            libelle="Opération"
+            valeur={operation}
+            options={(Object.keys(LIBELLE_OPERATION) as OperationAgregation[]).map((o) => ({
+              valeur: o,
+              libelle: LIBELLE_OPERATION[o],
+            }))}
+            onChange={setOperation}
+          />
+          <ChampNombre
+            libelle="Seuil de participations"
+            valeur={seuil}
+            onChange={setSeuil}
+            min={0}
+            aide="Vide = identique à N. En dessous, le tireur est « NC »."
+          />
+        </div>
+
+        <ChampSelectionMultiple<AxeCategorie>
+          libelle="Axes de catégorie"
+          valeurs={axes}
+          options={[
+            { valeur: 'sexe', libelle: 'Sexe' },
+            { valeur: 'age', libelle: 'Âge' },
+          ]}
+          onChange={setAxes}
+          aide="Aucun, sexe, âge, ou les deux croisés (Dame Junior, Homme Vétéran…)"
+        />
+
+        {apercu.success && <p className="apercu">{decrireRegle(apercu.data)}</p>}
+
+        <MessageErreur message={erreur} />
+        <BarreActions>
+          <button type="submit" className="principal" disabled={enCours}>
+            {enCours ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+          <button type="button" onClick={onAnnule}>
+            Annuler
+          </button>
+        </BarreActions>
+      </form>
+    </Carte>
+  );
+}

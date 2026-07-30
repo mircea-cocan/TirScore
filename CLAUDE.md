@@ -42,6 +42,14 @@ Drizzle ou Fastify.
   Ne pas la transformer en ajout.
 - **Concurrence optimiste** : le jeton `version` de l'engagement détecte deux saisies concurrentes.
   Toute écriture qui recalcule les totaux doit l'incrémenter.
+- **Suppression en cascade partout**, coups compris. Toute nouvelle route de suppression doit
+  exposer son `impact-suppression`, et l'écran correspondant doit l'afficher avant de confirmer.
+- **Schémas de modification** : ne pas les dériver d'un `.partial()` du schéma de création quand
+  celui-ci porte des `.default()` — Zod applique quand même le défaut, et un `PATCH` partiel écrase
+  les champs absents. Redéclarer ces champs en `.optional()`.
+- **Fichiers statiques** : laisser `@fastify/static` en `wildcard` par défaut. Avec `wildcard: false`
+  il énumère le dossier au démarrage, et un nouveau build déposé sans redémarrage est servi en
+  `text/html` par le repli SPA.
 
 ## Avant de livrer
 

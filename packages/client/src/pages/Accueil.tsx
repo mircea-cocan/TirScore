@@ -1,90 +1,88 @@
-import { useEffect, useState } from 'react';
-import { api, type MatchListe } from '../api/client.js';
+import { Link } from 'react-router';
+import { api } from '../api/client.js';
+import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { MessageErreur } from '../composants/Formulaire.js';
+import { useChargement } from '../hooks/useChargement.js';
+import { formaterMoment } from './Matchs.js';
 
-/**
- * Vue d'ensemble du référentiel et des matchs : de quoi vérifier que la chaîne complète
- * (base → API → client) fonctionne, et point de départ des écrans d'administration (§10, étape 1).
- */
+/** Tableau de bord : état du référentiel et prochains matchs. */
 export function Accueil() {
-  const [matchs, setMatchs] = useState<MatchListe[]>([]);
-  const [compteurs, setCompteurs] = useState<Record<string, number>>({});
-  const [erreur, setErreur] = useState<string | null>(null);
+  const { donnees, chargement, erreur } = useChargement(async () => {
+    const [matchs, tireurs, stands, disciplines, competitions, typesSerie] = await Promise.all([
+      api.matchs.lister(),
+      api.tireurs.lister(),
+      api.stands.lister(),
+      api.disciplines.lister(),
+      api.competitions.lister(),
+      api.typesSerie.lister(),
+    ]);
+    return { matchs, tireurs, stands, disciplines, competitions, typesSerie };
+  });
 
-  useEffect(() => {
-    Promise.all([api.matchs(), api.tireurs(), api.stands(), api.disciplines(), api.competitions()])
-      .then(([lesMatchs, tireurs, stands, disciplines, competitions]) => {
-        setMatchs(lesMatchs);
-        setCompteurs({
-          Tireurs: tireurs.length,
-          Stands: stands.length,
-          Disciplines: disciplines.length,
-          Compétitions: competitions.length,
-          Matchs: lesMatchs.length,
-        });
-        setErreur(null);
-      })
-      .catch((e: unknown) => setErreur(e instanceof Error ? e.message : String(e)));
-  }, []);
+  if (chargement && !donnees) return <Chargement />;
 
   if (erreur) {
     return (
-      <section className="carte">
-        <h2>Référentiel indisponible</h2>
-        <p className="message-erreur">{erreur}</p>
-        <p>
-          Le serveur est-il démarré ? <code>npm run dev:server</code>
-        </p>
-      </section>
+      <Page titre="Accueil">
+        <Carte titre="Référentiel indisponible">
+          <MessageErreur message={erreur} />
+          <p>
+            Le serveur est-il démarré ? <code>npm run dev:server</code>
+          </p>
+        </Carte>
+      </Page>
     );
   }
+  if (!donnees) return null;
+
+  const compteurs = [
+    { libelle: 'Tireurs', valeur: donnees.tireurs.length, lien: '/tireurs' },
+    { libelle: 'Stands', valeur: donnees.stands.length, lien: '/stands' },
+    { libelle: 'Types de série', valeur: donnees.typesSerie.length, lien: '/types-serie' },
+    { libelle: 'Disciplines', valeur: donnees.disciplines.length, lien: '/disciplines' },
+    { libelle: 'Compétitions', valeur: donnees.competitions.length, lien: '/competitions' },
+    { libelle: 'Matchs', valeur: donnees.matchs.length, lien: '/matchs' },
+  ];
+
+  const aVenir = [...donnees.matchs].sort((a, b) => b.moment.localeCompare(a.moment)).slice(0, 5);
 
   return (
-    <>
-      <section className="carte">
-        <h2>Référentiel</h2>
-        <dl className="compteurs">
-          {Object.entries(compteurs).map(([libelle, valeur]) => (
-            <div key={libelle} className="compteur">
-              <dt>{libelle}</dt>
-              <dd>{valeur}</dd>
-            </div>
+    <Page titre="Accueil" description="Vue d’ensemble du club et des matchs.">
+      <Carte titre="Référentiel">
+        <div className="compteurs">
+          {compteurs.map(({ libelle, valeur, lien }) => (
+            <Link key={libelle} to={lien} className="compteur">
+              <span className="libelle">{libelle}</span>
+              <span className="valeur">{valeur}</span>
+            </Link>
           ))}
-        </dl>
-      </section>
+        </div>
+      </Carte>
 
-      <section className="carte">
-        <h2>Matchs</h2>
-        {matchs.length === 0 ? (
-          <p>
-            Aucun match. Insérer le jeu de démonstration : <code>npm run db:seed</code>
-          </p>
+      <Carte titre="Derniers matchs">
+        {aVenir.length === 0 ? (
+          <EtatVide message="Aucun match programmé.">
+            <Link className="bouton" to="/matchs">
+              Créer un match
+            </Link>
+          </EtatVide>
         ) : (
           <ul className="liste">
-            {matchs.map((match) => (
+            {aVenir.map((match) => (
               <li key={match.id}>
-                <strong>{formaterMoment(match.moment)}</strong> — {match.competitionNom}
+                <Link to={`/matchs/${match.id}`}>
+                  <strong>{formaterMoment(match.moment)}</strong>
+                </Link>
                 <span className="secondaire">
                   {' '}
-                  · {match.standNom}
+                  — {match.competitionNom} · {match.standNom}
                   {match.libelleCreneau ? ` · ${match.libelleCreneau}` : ''}
                 </span>
               </li>
             ))}
           </ul>
         )}
-      </section>
-    </>
+      </Carte>
+    </Page>
   );
-}
-
-function formaterMoment(moment: string): string {
-  const date = new Date(moment);
-  if (Number.isNaN(date.getTime())) return moment;
-  return date.toLocaleString('fr-FR', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }

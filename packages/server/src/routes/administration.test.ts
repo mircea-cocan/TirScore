@@ -232,7 +232,11 @@ describe('modification d’un engagement', () => {
 
   it('refuse un changement de discipline qui perdrait des coups', async () => {
     // On propose la seconde discipline sur le match avant d'essayer d'y basculer.
-    await app.inject({ method: 'PATCH', url: '/api/matchs/1', payload: { disciplinesIds: [1, 2] } });
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/matchs/1',
+      payload: { disciplinesIds: [1, 2] },
+    });
 
     const reponse = await app.inject({
       method: 'PATCH',
@@ -246,7 +250,11 @@ describe('modification d’un engagement', () => {
   });
 
   it('régénère la structure quand le changement de discipline est forcé', async () => {
-    await app.inject({ method: 'PATCH', url: '/api/matchs/1', payload: { disciplinesIds: [1, 2] } });
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/matchs/1',
+      payload: { disciplinesIds: [1, 2] },
+    });
 
     const reponse = await app.inject({
       method: 'PATCH',

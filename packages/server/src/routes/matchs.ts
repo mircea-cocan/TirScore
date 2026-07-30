@@ -158,10 +158,7 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
         // Les engagements devenus incohérents sont supprimés, avec leurs coups.
         tx.delete(engagement)
           .where(
-            and(
-              eq(engagement.matchId, id),
-              notInArray(engagement.disciplineId, disciplinesIds),
-            ),
+            and(eq(engagement.matchId, id), notInArray(engagement.disciplineId, disciplinesIds)),
           )
           .run();
       }

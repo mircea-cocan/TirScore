@@ -92,7 +92,7 @@ export async function rejouer(): Promise<{ confirmees: number; abandonnees: numb
 
   for (const entree of await enAttente()) {
     try {
-      await api.soumettreSerie(entree.engagementId, entree.ordre, entree.soumission);
+      await api.engagements.soumettreSerie(entree.engagementId, entree.ordre, entree.soumission);
       await retirer(entree.engagementId, entree.ordre);
       confirmees += 1;
     } catch (erreur) {
@@ -119,7 +119,7 @@ export async function envoyerSerie(
 ): Promise<{ confirmee: boolean }> {
   await deposer(engagementId, ordre, soumission);
   try {
-    await api.soumettreSerie(engagementId, ordre, soumission);
+    await api.engagements.soumettreSerie(engagementId, ordre, soumission);
     await retirer(engagementId, ordre);
     return { confirmee: true };
   } catch (erreur) {

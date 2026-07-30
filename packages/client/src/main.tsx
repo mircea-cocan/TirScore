@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router';
 import { App } from './App.js';
 import { surveillerReconnexion } from './api/file-attente.js';
 import './styles.css';
@@ -12,6 +13,9 @@ surveillerReconnexion();
 
 createRoot(racine).render(
   <StrictMode>
-    <App />
+    {/* Le serveur renvoie index.html sur toute route hors /api : le routage vit côté client. */}
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
   </StrictMode>,
 );
