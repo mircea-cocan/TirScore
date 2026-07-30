@@ -10,6 +10,10 @@ import { VitePWA } from 'vite-plugin-pwa';
  * sur le Pi (§7). En développement, l'API est atteinte par proxy pour rester sur une seule origine.
  */
 export default defineConfig({
+  // `npm run dev` lance le serveur et le client en parallèle : si Vite efface l'écran, il emporte
+  // les journaux de Fastify avec lui. Le nettoyage passe aussi mal sur les consoles Windows qui
+  // n'interprètent pas les séquences ANSI.
+  clearScreen: false,
   plugins: [
     react(),
     VitePWA({
