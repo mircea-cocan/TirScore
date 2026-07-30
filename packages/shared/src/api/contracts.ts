@@ -16,6 +16,13 @@ export const idParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+/**
+ * ⚠️ Les schémas de modification ne se dérivent **pas** d'un `.partial()` du schéma de création
+ * quand celui-ci porte des `.default()` : `.partial()` rend le champ facultatif mais laisse la
+ * valeur par défaut s'appliquer. Un `PATCH {}` écraserait alors le champ absent par son défaut.
+ * Les champs à défaut sont donc redéclarés en `.optional()` pur dans les schémas de modification.
+ */
+
 // ---------------------------------------------------------------------------
 // Référentiel
 // ---------------------------------------------------------------------------
@@ -25,6 +32,12 @@ export const clubCreationSchema = z.object({
   affiliation: z.string().max(40).nullable().default(null),
 });
 export type ClubCreation = z.infer<typeof clubCreationSchema>;
+
+export const clubModificationSchema = z.object({
+  nom: z.string().min(1).max(120).optional(),
+  affiliation: z.string().max(40).nullable().optional(),
+});
+export type ClubModification = z.infer<typeof clubModificationSchema>;
 
 export const tireurCreationSchema = z.object({
   licence: z.string().min(1).max(30),
@@ -36,6 +49,9 @@ export const tireurCreationSchema = z.object({
 });
 export type TireurCreation = z.infer<typeof tireurCreationSchema>;
 
+export const tireurModificationSchema = tireurCreationSchema.partial();
+export type TireurModification = z.infer<typeof tireurModificationSchema>;
+
 export const standCreationSchema = z.object({
   nom: z.string().min(1).max(80),
   distance: z.number().int().positive(),
@@ -43,6 +59,19 @@ export const standCreationSchema = z.object({
   nbPostes: z.number().int().positive().max(200).optional(),
 });
 export type StandCreation = z.infer<typeof standCreationSchema>;
+
+/** Le nombre de postes se pilote par `PUT /stands/:id/postes`, pas par cette route. */
+export const standModificationSchema = standCreationSchema.omit({ nbPostes: true }).partial();
+export type StandModification = z.infer<typeof standModificationSchema>;
+
+/**
+ * Redimensionnement des postes d'un stand.
+ * Réduire le nombre de postes supprime les postes en trop **et les engagements qui les occupaient**.
+ */
+export const postesStandSchema = z.object({
+  nbPostes: z.number().int().min(0).max(200),
+});
+export type PostesStand = z.infer<typeof postesStandSchema>;
 
 export const typeSerieCreationSchema = z.object({
   nom: z.string().min(1).max(120),
@@ -54,12 +83,30 @@ export const typeSerieCreationSchema = z.object({
 });
 export type TypeSerieCreation = z.infer<typeof typeSerieCreationSchema>;
 
+export const typeSerieModificationSchema = z.object({
+  nom: z.string().min(1).max(120).optional(),
+  familleScore: familleScoreSchema.optional(),
+  cible: z.string().max(80).nullable().optional(),
+  nbCoups: z.number().int().positive().max(500).optional(),
+  nbCoupsRetenus: z.number().int().positive().max(500).nullable().optional(),
+  scoringConfig: scoringConfigSchema.optional(),
+});
+export type TypeSerieModification = z.infer<typeof typeSerieModificationSchema>;
+
 export const disciplineCreationSchema = z.object({
   nom: z.string().min(1).max(120),
   /** Enchaînement ordonné des types de série ; l'ordre est celui du tableau. */
   typesSerieIds: z.array(z.number().int().positive()).min(1),
 });
 export type DisciplineCreation = z.infer<typeof disciplineCreationSchema>;
+
+/**
+ * Fournir `typesSerieIds` remplace intégralement l'enchaînement.
+ * Les engagements déjà créés gardent la structure générée à leur création : rejouer la structure
+ * d'un engagement en cours de match n'aurait pas de sens.
+ */
+export const disciplineModificationSchema = disciplineCreationSchema.partial();
+export type DisciplineModification = z.infer<typeof disciplineModificationSchema>;
 
 // ---------------------------------------------------------------------------
 // Compétitions, matchs, engagements
@@ -73,6 +120,9 @@ export const competitionCreationSchema = z.object({
 });
 export type CompetitionCreation = z.infer<typeof competitionCreationSchema>;
 
+export const competitionModificationSchema = competitionCreationSchema.partial();
+export type CompetitionModification = z.infer<typeof competitionModificationSchema>;
+
 export const matchCreationSchema = z.object({
   competitionId: z.number().int().positive(),
   standId: z.number().int().positive(),
@@ -83,6 +133,16 @@ export const matchCreationSchema = z.object({
 });
 export type MatchCreation = z.infer<typeof matchCreationSchema>;
 
+/** Fournir `disciplinesIds` remplace la liste des disciplines proposées par le match. */
+export const matchModificationSchema = z.object({
+  competitionId: z.number().int().positive().optional(),
+  standId: z.number().int().positive().optional(),
+  moment: z.string().min(10).max(25).optional(),
+  libelleCreneau: z.string().max(60).nullable().optional(),
+  disciplinesIds: z.array(z.number().int().positive()).min(1).optional(),
+});
+export type MatchModification = z.infer<typeof matchModificationSchema>;
+
 export const engagementCreationSchema = z.object({
   tireurId: z.number().int().positive(),
   disciplineId: z.number().int().positive(),
@@ -90,6 +150,20 @@ export const engagementCreationSchema = z.object({
   relais: z.number().int().positive().nullable().default(null),
 });
 export type EngagementCreation = z.infer<typeof engagementCreationSchema>;
+
+/**
+ * Changer la discipline d'un engagement régénère sa structure de séries : les coups déjà saisis
+ * sont perdus. Le serveur le refuse dès qu'un coup existe, sauf `forcer: true`.
+ */
+export const engagementModificationSchema = z.object({
+  tireurId: z.number().int().positive().optional(),
+  disciplineId: z.number().int().positive().optional(),
+  posteId: z.number().int().positive().optional(),
+  relais: z.number().int().positive().nullable().optional(),
+  /** Assume la perte des coups lors d'un changement de discipline. */
+  forcer: z.boolean().default(false),
+});
+export type EngagementModification = z.infer<typeof engagementModificationSchema>;
 
 // ---------------------------------------------------------------------------
 // Saisie d'une série — le geste central du smartphone (§6.1, §6.2)

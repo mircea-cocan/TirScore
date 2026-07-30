@@ -1,11 +1,13 @@
 import type {
+  DisciplineComplete,
   EngagementCreation,
+  EngagementModification,
   ResultatEngagement,
   SerieSaisie,
   SoumissionSerie,
 } from '@tirscore/shared';
 import { calculerEngagement, genererStructure, validerSaisieSerie } from '@tirscore/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
   coup,
@@ -27,46 +29,84 @@ type Lecteur = Db | Transaction;
 // Création : cohérences vérifiées puis génération de la structure (§4.3, §5.1)
 // ---------------------------------------------------------------------------
 
-export function creerEngagement(db: Db, matchId: number, payload: EngagementCreation): number {
+/**
+ * Cohérences du §4.3, vérifiées à la création comme à la modification :
+ * la discipline est proposée par le match, le poste appartient au stand du match, et la discipline
+ * enchaîne au moins un type de série.
+ */
+function verifierCoherences(
+  db: Lecteur,
+  matchId: number,
+  affectation: { tireurId: number; disciplineId: number; posteId: number },
+): DisciplineComplete {
   const ligneMatch = db.select().from(match).where(eq(match.id, matchId)).get();
   if (!ligneMatch) throw introuvable('Match', matchId);
 
-  if (!db.select().from(tireur).where(eq(tireur.id, payload.tireurId)).get()) {
-    throw introuvable('Tireur', payload.tireurId);
+  if (!db.select().from(tireur).where(eq(tireur.id, affectation.tireurId)).get()) {
+    throw introuvable('Tireur', affectation.tireurId);
   }
 
-  // La discipline doit faire partie de celles proposées par le match.
   const propose = db
     .select()
     .from(matchDiscipline)
     .where(
       and(
         eq(matchDiscipline.matchId, matchId),
-        eq(matchDiscipline.disciplineId, payload.disciplineId),
+        eq(matchDiscipline.disciplineId, affectation.disciplineId),
       ),
     )
     .get();
   if (!propose) {
     throw requeteInvalide(
-      `La discipline ${payload.disciplineId} n'est pas proposée par le match ${matchId}`,
+      `La discipline ${affectation.disciplineId} n'est pas proposée par le match ${matchId}`,
     );
   }
 
-  // Le poste doit appartenir au stand du match.
-  const lignePoste = db.select().from(poste).where(eq(poste.id, payload.posteId)).get();
-  if (!lignePoste) throw introuvable('Poste', payload.posteId);
+  const lignePoste = db.select().from(poste).where(eq(poste.id, affectation.posteId)).get();
+  if (!lignePoste) throw introuvable('Poste', affectation.posteId);
   if (lignePoste.standId !== ligneMatch.standId) {
     throw requeteInvalide(
-      `Le poste ${payload.posteId} n'appartient pas au stand du match ${matchId}`,
+      `Le poste ${affectation.posteId} n'appartient pas au stand du match ${matchId}`,
     );
   }
 
-  const discipline = chargerDiscipline(db, payload.disciplineId);
+  const discipline = chargerDiscipline(db, affectation.disciplineId);
   if (discipline.typesSerie.length === 0) {
     throw requeteInvalide(
       `La discipline « ${discipline.nom} » n'enchaîne aucun type de série : structure ingénérable`,
     );
   }
+  return discipline;
+}
+
+/** Crée les séries et les emplacements de coups vides d'un engagement (§5.1). */
+function ecrireStructure(
+  tx: Transaction,
+  engagementId: number,
+  discipline: DisciplineComplete,
+): void {
+  for (const serieGeneree of genererStructure(discipline)) {
+    const serieCree = tx
+      .insert(serie)
+      .values({
+        engagementId,
+        typeSerieId: serieGeneree.typeSerie.id,
+        ordre: serieGeneree.ordre,
+        temps: null,
+      })
+      .returning({ id: serie.id })
+      .get();
+
+    tx.insert(coup)
+      .values(
+        serieGeneree.coups.map((c) => ({ serieId: serieCree.id, ordre: c.ordre, valeur: null })),
+      )
+      .run();
+  }
+}
+
+export function creerEngagement(db: Db, matchId: number, payload: EngagementCreation): number {
+  const discipline = verifierCoherences(db, matchId, payload);
 
   return db.transaction((tx) => {
     const cree = tx
@@ -82,26 +122,75 @@ export function creerEngagement(db: Db, matchId: number, payload: EngagementCrea
       .get();
 
     // La structure est générée depuis la discipline, jamais saisie à la main (§4.3).
-    for (const serieGeneree of genererStructure(discipline)) {
-      const serieCree = tx
-        .insert(serie)
-        .values({
-          engagementId: cree.id,
-          typeSerieId: serieGeneree.typeSerie.id,
-          ordre: serieGeneree.ordre,
-          temps: null,
-        })
-        .returning({ id: serie.id })
-        .get();
+    ecrireStructure(tx, cree.id, discipline);
+    return cree.id;
+  });
+}
 
-      tx.insert(coup)
-        .values(
-          serieGeneree.coups.map((c) => ({ serieId: serieCree.id, ordre: c.ordre, valeur: null })),
-        )
-        .run();
+/** Nombre de coups réellement saisis sur un engagement. */
+export function nbCoupsSaisis(db: Lecteur, engagementId: number): number {
+  return db
+    .select({ ordre: coup.ordre })
+    .from(coup)
+    .innerJoin(serie, eq(serie.id, coup.serieId))
+    .where(and(eq(serie.engagementId, engagementId), isNotNull(coup.valeur)))
+    .all().length;
+}
+
+/**
+ * Modifie une affectation : tireur, poste, relais ou discipline.
+ *
+ * Changer la discipline change la structure même de l'engagement : les séries sont régénérées et
+ * les coups déjà saisis disparaissent. On refuse donc l'opération dès qu'un coup existe, sauf
+ * `forcer: true` — à l'interface de faire confirmer.
+ */
+export function modifierEngagement(
+  db: Db,
+  engagementId: number,
+  payload: EngagementModification,
+): typeof engagement.$inferSelect {
+  const existant = db.select().from(engagement).where(eq(engagement.id, engagementId)).get();
+  if (!existant) throw introuvable('Engagement', engagementId);
+
+  const cible = {
+    tireurId: payload.tireurId ?? existant.tireurId,
+    disciplineId: payload.disciplineId ?? existant.disciplineId,
+    posteId: payload.posteId ?? existant.posteId,
+  };
+  const discipline = verifierCoherences(db, existant.matchId, cible);
+
+  const changeDiscipline = cible.disciplineId !== existant.disciplineId;
+  if (changeDiscipline && !payload.forcer) {
+    const saisis = nbCoupsSaisis(db, engagementId);
+    if (saisis > 0) {
+      throw conflit(
+        `Changer de discipline régénère la structure : ${saisis} coup(s) déjà saisi(s) seraient perdus`,
+        { coupsSaisis: saisis, forcerRequis: true },
+      );
+    }
+  }
+
+  return db.transaction((tx) => {
+    tx.update(engagement)
+      .set({
+        tireurId: cible.tireurId,
+        disciplineId: cible.disciplineId,
+        posteId: cible.posteId,
+        relais: payload.relais === undefined ? existant.relais : payload.relais,
+        ...(changeDiscipline
+          ? { totalCalcule: null, departConfig: null, version: existant.version + 1 }
+          : {}),
+      })
+      .where(eq(engagement.id, engagementId))
+      .run();
+
+    if (changeDiscipline) {
+      // La cascade `serie → coup` fait le ménage ; on regénère depuis la nouvelle discipline.
+      tx.delete(serie).where(eq(serie.engagementId, engagementId)).run();
+      ecrireStructure(tx, engagementId, discipline);
     }
 
-    return cree.id;
+    return tx.select().from(engagement).where(eq(engagement.id, engagementId)).get()!;
   });
 }
 

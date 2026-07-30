@@ -22,6 +22,12 @@ import {
  *
  * Les colonnes `*_config` sont du JSON (texte SQLite) : elles portent le paramétrage variable
  * (barèmes, règles de classement, valeurs de départage) et sont validées par Zod à l'entrée.
+ *
+ * **Suppression en cascade partout.** Choix assumé : supprimer une entité emporte tout ce qui en
+ * dépend, coups compris. Supprimer un club efface ses tireurs, donc leurs engagements et leurs
+ * résultats ; supprimer un type de série retire les séries correspondantes des engagements déjà
+ * tirés. L'interface d'administration doit donc annoncer l'étendue de chaque suppression avant de
+ * la confirmer — la base ne retient plus rien.
  */
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
@@ -50,7 +56,7 @@ export const tireur = sqliteTable(
     dateNaissance: text('date_naissance').notNull(),
     clubId: integer('club_id')
       .notNull()
-      .references(() => club.id),
+      .references(() => club.id, { onDelete: 'cascade' }),
   },
   (t) => [unique('tireur_licence_unique').on(t.licence), index('tireur_club_idx').on(t.clubId)],
 );
@@ -68,7 +74,7 @@ export const poste = sqliteTable(
     id: id(),
     standId: integer('stand_id')
       .notNull()
-      .references(() => stand.id),
+      .references(() => stand.id, { onDelete: 'cascade' }),
     numero: integer('numero').notNull(),
   },
   (t) => [unique('poste_stand_numero_unique').on(t.standId, t.numero)],
@@ -100,7 +106,7 @@ export const disciplineTypeSerie = sqliteTable(
       .references(() => discipline.id, { onDelete: 'cascade' }),
     typeSerieId: integer('type_serie_id')
       .notNull()
-      .references(() => typeSerie.id),
+      .references(() => typeSerie.id, { onDelete: 'cascade' }),
     ordre: integer('ordre').notNull(),
   },
   (t) => [primaryKey({ columns: [t.disciplineId, t.ordre] })],
@@ -129,7 +135,7 @@ export const match = sqliteTable(
       .references(() => competition.id, { onDelete: 'cascade' }),
     standId: integer('stand_id')
       .notNull()
-      .references(() => stand.id),
+      .references(() => stand.id, { onDelete: 'cascade' }),
     /** `YYYY-MM-DDTHH:mm`. */
     moment: text('moment').notNull(),
     libelleCreneau: text('libelle_creneau'),
@@ -146,7 +152,7 @@ export const matchDiscipline = sqliteTable(
       .references(() => match.id, { onDelete: 'cascade' }),
     disciplineId: integer('discipline_id')
       .notNull()
-      .references(() => discipline.id),
+      .references(() => discipline.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.matchId, t.disciplineId] })],
 );
@@ -161,18 +167,18 @@ export const engagement = sqliteTable(
     id: id(),
     tireurId: integer('tireur_id')
       .notNull()
-      .references(() => tireur.id),
+      .references(() => tireur.id, { onDelete: 'cascade' }),
     matchId: integer('match_id')
       .notNull()
       .references(() => match.id, { onDelete: 'cascade' }),
     /** Doit appartenir aux disciplines proposées par le match (vérifié applicativement). */
     disciplineId: integer('discipline_id')
       .notNull()
-      .references(() => discipline.id),
+      .references(() => discipline.id, { onDelete: 'cascade' }),
     /** Doit appartenir au stand du match (vérifié applicativement). */
     posteId: integer('poste_id')
       .notNull()
-      .references(() => poste.id),
+      .references(() => poste.id, { onDelete: 'cascade' }),
     relais: integer('relais'),
     /** Dérivé, mis en cache pour l'affichage et le tri — reconstructible depuis les coups (§5.4). */
     totalCalcule: real('total_calcule'),
@@ -198,7 +204,7 @@ export const serie = sqliteTable(
       .references(() => engagement.id, { onDelete: 'cascade' }),
     typeSerieId: integer('type_serie_id')
       .notNull()
-      .references(() => typeSerie.id),
+      .references(() => typeSerie.id, { onDelete: 'cascade' }),
     ordre: integer('ordre').notNull(),
     /** Renseigné pour la famille `hit_factor` (§5.3, §9). */
     temps: real('temps'),

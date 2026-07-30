@@ -1,10 +1,13 @@
 import {
   competitionCreationSchema,
+  competitionModificationSchema,
   engagementCreationSchema,
+  engagementModificationSchema,
   idParamSchema,
   matchCreationSchema,
+  matchModificationSchema,
 } from '@tirscore/shared';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   competition,
@@ -16,8 +19,10 @@ import {
   stand,
   tireur,
 } from '../db/schema.js';
-import { creerEngagement } from '../services/engagements.js';
+import { exigerExistence, modifier, supprimer } from '../services/crud.js';
+import { creerEngagement, modifierEngagement } from '../services/engagements.js';
 import { introuvable } from '../services/erreurs.js';
+import { impactSuppression } from '../services/impact-suppression.js';
 
 /** Compétitions, matchs et engagements — étape 3 du découpage (§10). */
 export async function routesMatchs(app: FastifyInstance): Promise<void> {
@@ -28,10 +33,38 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
     db.select().from(competition).orderBy(asc(competition.annee), asc(competition.nom)).all(),
   );
 
+  app.get('/competitions/:id', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    return exigerExistence(db, competition, id, 'Compétition');
+  });
+
   app.post('/competitions', async (requete, reponse) => {
     const payload = competitionCreationSchema.parse(requete.body);
     const cree = db.insert(competition).values(payload).returning().get();
     return reponse.status(201).send(cree);
+  });
+
+  app.patch('/competitions/:id', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    return modifier(
+      db,
+      competition,
+      id,
+      competitionModificationSchema.parse(requete.body),
+      'Compétition',
+    );
+  });
+
+  app.get('/competitions/:id/impact-suppression', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    exigerExistence(db, competition, id, 'Compétition');
+    return impactSuppression(db, 'competition', id);
+  });
+
+  app.delete('/competitions/:id', async (requete, reponse) => {
+    const { id } = idParamSchema.parse(requete.params);
+    supprimer(db, competition, id, 'Compétition');
+    return reponse.status(204).send();
   });
 
   // --- Matchs ------------------------------------------------------------
@@ -101,6 +134,54 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
     return reponse.status(201).send(cree);
   });
 
+  /** Modifie un match. Fournir `disciplinesIds` remplace les disciplines proposées. */
+  app.patch('/matchs/:id', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    const { disciplinesIds, ...champs } = matchModificationSchema.parse(requete.body);
+    exigerExistence(db, match, id, 'Match');
+
+    db.transaction((tx) => {
+      const aModifier = Object.fromEntries(
+        Object.entries(champs).filter(([, v]) => v !== undefined),
+      );
+      if (Object.keys(aModifier).length > 0) {
+        tx.update(match).set(aModifier).where(eq(match.id, id)).run();
+      }
+      if (disciplinesIds !== undefined) {
+        tx.delete(matchDiscipline).where(eq(matchDiscipline.matchId, id)).run();
+        tx.insert(matchDiscipline)
+          .values(disciplinesIds.map((disciplineId) => ({ matchId: id, disciplineId })))
+          .run();
+
+        // Aucune clé étrangère ne relie l'engagement à `match_discipline` : c'est donc ici qu'on
+        // maintient l'invariant « la discipline d'un engagement est proposée par son match ».
+        // Les engagements devenus incohérents sont supprimés, avec leurs coups.
+        tx.delete(engagement)
+          .where(
+            and(
+              eq(engagement.matchId, id),
+              notInArray(engagement.disciplineId, disciplinesIds),
+            ),
+          )
+          .run();
+      }
+    });
+
+    return exigerExistence(db, match, id, 'Match');
+  });
+
+  app.get('/matchs/:id/impact-suppression', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    exigerExistence(db, match, id, 'Match');
+    return impactSuppression(db, 'match', id);
+  });
+
+  app.delete('/matchs/:id', async (requete, reponse) => {
+    const { id } = idParamSchema.parse(requete.params);
+    supprimer(db, match, id, 'Match');
+    return reponse.status(204).send();
+  });
+
   /** Engagements du match — vue serveur / affichage (§6.1). */
   app.get('/matchs/:id/engagements', async (requete) => {
     const { id } = idParamSchema.parse(requete.params);
@@ -139,6 +220,29 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
 
     const engagementId = creerEngagement(db, id, payload);
     return reponse.status(201).send({ id: engagementId });
+  });
+
+  /**
+   * Modifie une affectation : changer de tireur, de poste, de relais ou de discipline.
+   * Changer la discipline régénère la structure de séries et perd les coups saisis : refusé sans
+   * `forcer: true`.
+   */
+  app.patch('/engagements/:id', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    const payload = engagementModificationSchema.parse(requete.body);
+    return modifierEngagement(db, id, payload);
+  });
+
+  app.get('/engagements/:id/impact-suppression', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    exigerExistence(db, engagement, id, 'Engagement');
+    return impactSuppression(db, 'engagement', id);
+  });
+
+  app.delete('/engagements/:id', async (requete, reponse) => {
+    const { id } = idParamSchema.parse(requete.params);
+    supprimer(db, engagement, id, 'Engagement');
+    return reponse.status(204).send();
   });
 
   /** Ce que le téléphone du poste doit saisir (§6.1) : l'engagement courant du poste. */
