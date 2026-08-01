@@ -3,6 +3,7 @@ import { routesClassements } from './classements.js';
 import { routesEngagements } from './engagements.js';
 import { routesMatchs } from './matchs.js';
 import { routesReferentiel } from './referentiel.js';
+import { routesImportExport } from './import-export.js';
 import { routesSante } from './sante.js';
 import { routesTableauDeBord } from './tableau-de-bord.js';
 
@@ -14,4 +15,5 @@ export async function enregistrerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(routesEngagements);
   await app.register(routesClassements);
   await app.register(routesTableauDeBord);
+  await app.register(routesImportExport);
 }

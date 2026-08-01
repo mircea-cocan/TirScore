@@ -9,6 +9,11 @@ import type {
   DisciplineComplete,
   DisciplineCreation,
   DisciplineModification,
+  DocumentDisciplines,
+  DocumentStands,
+  ModeImport,
+  RapportImportDisciplines,
+  RapportImportStands,
   EngagementCreation,
   EngagementModification,
   MatchCreation,
@@ -306,6 +311,25 @@ export const api = {
       envoyer<DisciplineComplete>('PATCH', `/disciplines/${id}`, payload),
     impact: (id: number) => appeler<ImpactSuppression>(`/disciplines/${id}/impact-suppression`),
     supprimer: (id: number) => envoyer<void>('DELETE', `/disciplines/${id}`),
+  },
+
+  /** Échange de configuration par fichier JSON. */
+  echange: {
+    exporterDisciplines: () => appeler<DocumentDisciplines>('/configuration/disciplines/export'),
+    importerDisciplines: (document: unknown, mode: ModeImport, apercu: boolean) =>
+      envoyer<RapportImportDisciplines>('POST', '/configuration/disciplines/import', {
+        document,
+        mode,
+        apercu,
+      }),
+
+    exporterStands: () => appeler<DocumentStands>('/configuration/stands/export'),
+    importerStands: (document: unknown, mode: ModeImport, apercu: boolean) =>
+      envoyer<RapportImportStands>('POST', '/configuration/stands/import', {
+        document,
+        mode,
+        apercu,
+      }),
   },
 
   /** Contexte actif de l'instance et tableau de bord. */

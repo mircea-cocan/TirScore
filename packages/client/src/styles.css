@@ -286,6 +286,79 @@ button.fantome {
   align-items: flex-start;
 }
 
+/* Import de configuration */
+.modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+
+.modes legend {
+  padding: 0 6px;
+  font-size: 0.86rem;
+  color: var(--texte-secondaire);
+}
+
+.mode {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--rayon);
+  cursor: pointer;
+}
+
+.mode.actif {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.mode input {
+  margin-top: 4px;
+}
+
+.mode span {
+  display: flex;
+  flex-direction: column;
+}
+
+.apercu.applique {
+  border-left: 3px solid var(--succes);
+}
+
+.bilan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+}
+
+.bilan-titre {
+  min-width: 120px;
+  color: var(--texte-secondaire);
+}
+
+.bilan-part {
+  white-space: nowrap;
+}
+
+input[type='file'] {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  background: var(--fond);
+  color: var(--texte);
+  border: 1px dashed var(--trait);
+  border-radius: var(--rayon);
+}
+
 /* Phases : regroupement de séries consécutives (§9) */
 .etiquette-phase {
   padding: 2px 8px;
@@ -407,6 +480,63 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.9em;
+}
+
+/* Structure d'une page et d'un bloc */
+.contenu,
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.page {
+  gap: 12px;
+}
+
+.bloc {
+  background: var(--fond-carte);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/**
+ * En-tête d'un bloc : titre, état, puis actions poussées à droite.
+ * Le `padding-left` garantit une respiration entre l'état et les boutons même quand la ligne
+ * passe à la ligne et que `margin-left: auto` ne sépare plus rien.
+ */
+.bloc-tete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bloc-tete h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.bloc-tete .droite {
+  margin-left: auto;
+  padding-left: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sourdine {
+  color: var(--texte-secondaire);
+  font-size: 0.86rem;
+}
+
+/* Le contenu large défile dans son bloc : la page ne part jamais de côté. */
+.defilant {
+  overflow-x: auto;
 }
 
 /* En-tête de page et boutons génériques */
@@ -713,6 +843,52 @@ button.danger:hover:not(:disabled) {
   font-size: 0.9rem;
 }
 
+/* Plan des postes : une carte par poste, dans la feuille de match comme à la saisie. */
+.plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.poste {
+  width: 100%;
+  min-height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond);
+  color: var(--texte);
+  text-align: left;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.poste--occupe {
+  background: var(--fond-actif);
+  border-color: color-mix(in srgb, var(--succes) 45%, var(--trait));
+}
+
+.poste--libre .nom {
+  color: var(--texte-secondaire);
+}
+
+.poste .numero {
+  font-size: 0.75rem;
+  color: var(--texte-secondaire);
+}
+
+.poste .nom {
+  font-weight: 600;
+}
+
+/* Sur la fiche d'un stand, les postes ne sont que des numéros : simple pastille. */
 .postes {
   display: flex;
   flex-wrap: wrap;
@@ -722,49 +898,14 @@ button.danger:hover:not(:disabled) {
   padding: 0;
 }
 
-.poste {
-  min-width: 36px;
-  height: 36px;
-  display: flex;
+.postes .poste {
+  min-width: 38px;
+  width: auto;
+  min-height: 38px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--trait);
-  border-radius: var(--rayon);
+  padding: 0 8px;
   font-variant-numeric: tabular-nums;
-}
-
-.plan-postes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.plan-poste {
-  width: 100%;
-  min-height: 76px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px;
-  text-align: left;
-  background: var(--fond);
-}
-
-.plan-poste.occupe {
-  background: var(--fond-actif);
-  border-color: color-mix(in srgb, var(--succes) 45%, var(--trait));
-}
-
-.plan-poste .numero {
-  font-size: 0.75rem;
-  color: var(--texte-secondaire);
-}
-
-.plan-poste .nom {
-  font-weight: 600;
 }
 
 .filtres {

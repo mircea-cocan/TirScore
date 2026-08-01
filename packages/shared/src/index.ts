@@ -11,5 +11,6 @@ export * from './scoring/engine.js';
 export * from './classement/classement.js';
 
 export * from './api/contracts.js';
+export * from './api/documents.js';
 
 export * from './catalogue/types-serie-standards.js';

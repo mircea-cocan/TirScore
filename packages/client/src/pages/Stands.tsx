@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type Stand } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
 import { BarreActions, ChampNombre, ChampTexte, MessageErreur } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
@@ -20,9 +21,34 @@ export function Stands() {
       titre="Stands"
       description="Le pas de tir physique du club et ses postes numérotés."
       action={
-        <button type="button" onClick={() => setEdite('nouveau')}>
-          Nouveau stand
-        </button>
+        <div className="colonne-actions">
+          <ImportExport
+            sujet="stands"
+            exporter={() => api.echange.exporterStands()}
+            importer={(doc, mode, apercu) => api.echange.importerStands(doc, mode, apercu)}
+            resume={(rapport) => (
+              <>
+                <ResumeBilan titre="Stands" bilan={rapport.stands} />
+                {rapport.postesSupprimes > 0 && (
+                  <p className="avertissement">
+                    <strong>{rapport.postesSupprimes}</strong> poste(s) seraient supprimés
+                    {rapport.engagementsSupprimes > 0 && (
+                      <>
+                        , emportant <strong>{rapport.engagementsSupprimes}</strong> engagement(s) et
+                        leurs coups
+                      </>
+                    )}
+                    .
+                  </p>
+                )}
+              </>
+            )}
+            onImporte={recharger}
+          />
+          <button type="button" onClick={() => setEdite('nouveau')}>
+            Nouveau stand
+          </button>
+        </div>
       }
     >
       <MessageErreur message={erreur} />

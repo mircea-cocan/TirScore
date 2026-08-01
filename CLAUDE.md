@@ -52,6 +52,10 @@ Drizzle ou Fastify.
   Toute écriture qui recalcule les totaux doit l'incrémenter.
 - **Suppression en cascade partout**, coups compris. Toute nouvelle route de suppression doit
   exposer son `impact-suppression`, et l'écran correspondant doit l'afficher avant de confirmer.
+- **Documents d'échange** (`packages/shared/src/api/documents.ts`) : référencer par nom, jamais par
+  identifiant. Un import n'efface rien et passe toujours par un aperçu.
+- **Classes CSS** : les écrans et `styles.css` doivent parler le même vocabulaire. Une classe posée
+  dans un `.tsx` sans règle correspondante ne se voit pas — c'est passé inaperçu une fois.
 - **Schémas de modification** : ne pas les dériver d'un `.partial()` du schéma de création quand
   celui-ci porte des `.default()` — Zod applique quand même le défaut, et un `PATCH` partiel écrase
   les champs absents. Redéclarer ces champs en `.optional()`.

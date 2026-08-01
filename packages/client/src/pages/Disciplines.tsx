@@ -7,6 +7,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
 import {
   BarreActions,
   ChampSelectionMultiple,
@@ -34,9 +35,30 @@ export function Disciplines() {
       titre="Disciplines"
       description="La catégorie de tir dans laquelle on est classé, définie par sa suite de séries."
       action={
-        <button type="button" onClick={() => setEdite('nouveau')} disabled={catalogue.length === 0}>
-          Nouvelle discipline
-        </button>
+        <div className="colonne-actions">
+          <ImportExport
+            sujet="disciplines"
+            exporter={() => api.echange.exporterDisciplines()}
+            importer={(doc, mode, apercu) => api.echange.importerDisciplines(doc, mode, apercu)}
+            resume={(rapport) => (
+              <>
+                <ResumeBilan titre="Types de série" bilan={rapport.typesSerie} />
+                <ResumeBilan titre="Disciplines" bilan={rapport.disciplines} />
+              </>
+            )}
+            onImporte={() => {
+              disciplines.recharger();
+              types.recharger();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setEdite('nouveau')}
+            disabled={catalogue.length === 0}
+          >
+            Nouvelle discipline
+          </button>
+        </div>
       }
     >
       <MessageErreur message={disciplines.erreur} />
