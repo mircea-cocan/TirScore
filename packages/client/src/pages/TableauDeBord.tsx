@@ -1,0 +1,275 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { api, type DetailStand, type LigneTableauDeBord, type ResumeStand } from '../api/client.js';
+import { MessageErreur } from '../composants/Formulaire.js';
+import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { useCompetitionActive } from '../contexte/CompetitionActive.js';
+import { messageDErreur, useChargement } from '../hooks/useChargement.js';
+import { formaterMoment } from './Matchs.js';
+
+/** Cadence du rafraîchissement : un écran de salle doit suivre le tir de près. */
+const PERIODE_MS = 5_000;
+
+type Tri = 'poste' | 'classement';
+
+/**
+ * Tableau de bord : pour chaque stand, le match en cours et son classement à mesure que les
+ * séries arrivent. C'est l'écran d'accueil de la partie Matchs.
+ */
+export function TableauDeBord() {
+  const { competition, chargement: chargementContexte } = useCompetitionActive();
+  const stands = useChargement(() => api.contexte.stands(), [competition?.id]);
+  const [standId, setStandId] = useState<number | null>(null);
+
+  // Par défaut, le premier stand qui tire ; sinon le premier de la liste.
+  useEffect(() => {
+    if (standId !== null || !stands.donnees) return;
+    const liste = stands.donnees.stands;
+    setStandId((liste.find((s) => s.match !== null) ?? liste[0])?.stand.id ?? null);
+  }, [stands.donnees, standId]);
+
+  if (chargementContexte || (stands.chargement && !stands.donnees)) return <Chargement />;
+
+  if (!competition) {
+    return (
+      <Page titre="Tableau de bord">
+        <EtatVide message="Aucune compétition active.">
+          <Link className="bouton" to="/configuration/competitions">
+            Désigner une compétition
+          </Link>
+        </EtatVide>
+      </Page>
+    );
+  }
+
+  return (
+    <Page titre="Tableau de bord" description={competition.nom}>
+      <MessageErreur message={stands.erreur} />
+
+      {stands.donnees && stands.donnees.stands.length === 0 && (
+        <EtatVide message="Aucun stand enregistré.">
+          <Link className="bouton" to="/configuration/stands">
+            Créer un stand
+          </Link>
+        </EtatVide>
+      )}
+
+      <div className="segments">
+        {stands.donnees?.stands.map((resume) => (
+          <button
+            key={resume.stand.id}
+            type="button"
+            className="segment"
+            aria-current={resume.stand.id === standId}
+            onClick={() => setStandId(resume.stand.id)}
+          >
+            <span className="titre-segment">{resume.stand.nom}</span>
+            <span className="sourdine">
+              <EtatStand resume={resume} />
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {standId !== null && <PanneauStand standId={standId} onChangement={stands.recharger} />}
+    </Page>
+  );
+}
+
+function EtatStand({ resume }: { resume: ResumeStand }) {
+  if (!resume.match) {
+    return (
+      <>
+        <span className="marqueur marqueur--attente">aucun match</span>{' '}
+        {resume.prochain ? `prochain : ${formaterMoment(resume.prochain.moment)}` : 'rien de prévu'}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <span className={`marqueur marqueur--${resume.source === 'epingle' ? 'epingle' : 'actif'}`}>
+        {resume.source === 'epingle' ? 'épinglé' : 'en cours'}
+      </span>{' '}
+      {formaterMoment(resume.match.moment)} · {resume.nbEngagements}/{resume.nbPostes}
+    </>
+  );
+}
+
+function PanneauStand({ standId, onChangement }: { standId: number; onChangement: () => void }) {
+  const detail = useChargement(() => api.contexte.stand(standId), [standId]);
+  const [tri, setTri] = useState<Tri>('classement');
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  // Sondage périodique tant que le stand est affiché.
+  useEffect(() => {
+    const minuterie = window.setInterval(detail.recharger, PERIODE_MS);
+    return () => window.clearInterval(minuterie);
+  }, [detail.recharger]);
+
+  if (detail.chargement && !detail.donnees) return <Chargement />;
+  if (detail.erreur) return <MessageErreur message={detail.erreur} />;
+  if (!detail.donnees) return null;
+
+  const stand = detail.donnees;
+
+  if (!stand.match) {
+    return (
+      <EtatVide
+        message={
+          stand.prochain
+            ? `Aucun match en cours sur ${stand.stand.nom}. Prochain : ${formaterMoment(stand.prochain.moment)}.`
+            : `Aucun match programmé sur ${stand.stand.nom}.`
+        }
+      >
+        {stand.prochain && (
+          <button
+            type="button"
+            onClick={() => void epingler(stand.prochain!.id, true)}
+            className="epingle"
+          >
+            Épingler ce match pour le préparer
+          </button>
+        )}
+      </EtatVide>
+    );
+  }
+
+  async function epingler(matchId: number, valeur: boolean) {
+    setErreur(null);
+    try {
+      await api.contexte.epingler(matchId, valeur);
+      detail.recharger();
+      onChangement();
+    } catch (e: unknown) {
+      setErreur(messageDErreur(e));
+    }
+  }
+
+  const lignes =
+    tri === 'poste'
+      ? [...stand.lignes].sort((a, b) => a.posteNumero - b.posteNumero)
+      : [...stand.lignes].sort(
+          (a, b) => (a.rang ?? Number.MAX_SAFE_INTEGER) - (b.rang ?? Number.MAX_SAFE_INTEGER),
+        );
+
+  const nbSeries = Math.max(0, ...stand.lignes.map((l) => l.nbSeries));
+
+  return (
+    <Carte>
+      <div className="bloc-tete">
+        <h3>
+          {formaterMoment(stand.match.moment)} —{' '}
+          {stand.match.disciplines.join(', ') || 'match vide'}
+        </h3>
+        <span className={`marqueur marqueur--${stand.source === 'epingle' ? 'epingle' : 'actif'}`}>
+          {stand.source === 'epingle' ? 'épinglé' : 'match actif'}
+        </span>
+        <span className="droite">
+          <button type="button" onClick={() => setTri(tri === 'poste' ? 'classement' : 'poste')}>
+            {tri === 'poste' ? 'Par classement' : 'Par poste'}
+          </button>
+          <button
+            type="button"
+            className={stand.source === 'epingle' ? 'epingle' : undefined}
+            onClick={() => void epingler(stand.match!.id, stand.source !== 'epingle')}
+          >
+            {stand.source === 'epingle' ? 'Détacher' : 'Épingler'}
+          </button>
+          <Link className="bouton" to={`/matchs/${stand.match.id}`}>
+            Feuille de match
+          </Link>
+        </span>
+      </div>
+
+      <MessageErreur message={erreur} />
+
+      {lignes.length === 0 ? (
+        <p className="sourdine">Aucun tireur engagé. Les affecter depuis la feuille de match.</p>
+      ) : (
+        <div className="defilant">
+          <table className="tableau resultats">
+            <thead>
+              <tr>
+                <th>Rang</th>
+                <th>Poste</th>
+                <th>Tireur</th>
+                <th>Avancement</th>
+                {Array.from({ length: nbSeries }, (_, i) => (
+                  <th key={i} className="num">
+                    S{i + 1}
+                  </th>
+                ))}
+                <th className="num">Total</th>
+                <th className="num">10</th>
+                <th className="num">Mouches</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lignes.map((ligne) => (
+                <LigneTireur key={ligne.engagementId} ligne={ligne} nbSeries={nbSeries} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Carte>
+  );
+}
+
+function LigneTireur({ ligne, nbSeries }: { ligne: LigneTableauDeBord; nbSeries: number }) {
+  const enCours = ligne.series.some((s) => s.entame && !s.complete);
+
+  return (
+    <tr className={enCours ? 'ligne-cours' : undefined}>
+      <td className="rang">{ligne.rang ?? '—'}</td>
+      <td className="num">{ligne.posteNumero}</td>
+      <td>
+        {ligne.tireur.nom} {ligne.tireur.prenom}
+        <span className="sourdine"> · {ligne.clubNom}</span>
+      </td>
+      <td>
+        <Avancement series={ligne.series} />
+      </td>
+      {Array.from({ length: nbSeries }, (_, i) => {
+        const serie = ligne.series.find((s) => s.ordre === i + 1);
+        if (!serie || !serie.entame) {
+          return (
+            <td key={i} className="num serie-vide">
+              ·
+            </td>
+          );
+        }
+        return (
+          <td key={i} className={serie.complete ? 'num' : 'num serie-cours'}>
+            {serie.total}
+            {serie.complete ? '' : '…'}
+          </td>
+        );
+      })}
+      <td className="num total">{ligne.total}</td>
+      <td className="num">{ligne.nbDix}</td>
+      <td className="num">{ligne.nbMouches}</td>
+    </tr>
+  );
+}
+
+/**
+ * Un point par série. Un classement provisoire compare des tireurs inégalement avancés :
+ * afficher le total sans dire qui en est à la deuxième série serait trompeur.
+ */
+function Avancement({ series }: { series: DetailStand['lignes'][number]['series'] }) {
+  return (
+    <span
+      className="progression"
+      title={`${series.filter((s) => s.complete).length} séries tirées`}
+    >
+      {series.map((serie) => (
+        <i
+          key={serie.ordre}
+          className={serie.complete ? 'faite' : serie.entame ? 'cours' : undefined}
+        />
+      ))}
+    </span>
+  );
+}

@@ -72,12 +72,18 @@ export interface TypeSerieStandard {
  */
 export const TYPES_SERIE_STANDARDS: readonly TypeSerieStandard[] = [
   {
+    /**
+     * Anneaux entiers : la mouche n'est **pas** dérivable. Sur une cible C10, l'anneau intérieur
+     * est une zone distincte qu'une valeur de 0 à 10 ne permet pas de coder — un 10 mouche et un
+     * 10 ordinaire s'écrivent tous deux « 10 ». Compter les mouches suppose un domaine de valeurs
+     * qui les distingue : cible décimale, ou valeur dédiée à ajouter au type de série (§9).
+     */
     nom: 'ISSF 10 m — série de 10',
     familleScore: 'precision',
-    cible: 'C10 (anneau intérieur au 10)',
+    cible: 'C10',
     nbCoups: 10,
     nbCoupsRetenus: null,
-    scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }),
+    scoringConfig: precisionAnneaux({ seuilDix: 10 }),
   },
   {
     nom: 'ISSF finale — série décimale de 5',
@@ -89,12 +95,13 @@ export const TYPES_SERIE_STANDARDS: readonly TypeSerieStandard[] = [
   },
   {
     // Cas TAR : on tire plus de coups qu'il n'en compte, les meilleurs sont retenus (§4.2).
+    // Mouche non dérivable pour la même raison que l'ISSF entier.
     nom: 'TAR — 13 coups dont 10 retenus',
     familleScore: 'precision',
     cible: 'C50',
     nbCoups: 13,
     nbCoupsRetenus: 10,
-    scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }),
+    scoringConfig: precisionAnneaux({ seuilDix: 10 }),
   },
   {
     nom: 'Armes anciennes — série de 13 dont 10 retenus',
@@ -102,7 +109,7 @@ export const TYPES_SERIE_STANDARDS: readonly TypeSerieStandard[] = [
     cible: 'D80',
     nbCoups: 13,
     nbCoupsRetenus: 10,
-    scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }),
+    scoringConfig: precisionAnneaux({ seuilDix: 10 }),
   },
   {
     nom: 'Plateaux — série de 25',

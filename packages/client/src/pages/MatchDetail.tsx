@@ -54,7 +54,10 @@ export function MatchDetailPage() {
       action={
         <div className="colonne-actions">
           <Link className="bouton" to="/matchs">
-            Retour
+            Tableau de bord
+          </Link>
+          <Link className="bouton" to="/matchs/tous">
+            Tous les matchs
           </Link>
           <button type="button" onClick={() => setEditeMatch((o) => !o)}>
             {editeMatch ? 'Fermer' : 'Modifier le match'}
@@ -70,6 +73,7 @@ export function MatchDetailPage() {
             standId: detail.standId,
             moment: detail.moment,
             libelleCreneau: detail.libelleCreneau,
+            epingle: detail.epingle,
             competitionNom: detail.competition.nom,
             standNom: detail.stand.nom,
           }}

@@ -33,6 +33,49 @@ npm run dev
 Le jeu de démonstration crée un club, cinq tireurs, deux stands, le catalogue des types de série,
 deux compétitions et trois matchs internes déjà saisis — de quoi voir immédiatement un classement.
 
+## Les trois parties de l'application
+
+L'ordre suit la fréquence d'usage : on ouvre TirScore pour suivre un match, parfois pour saisir,
+rarement pour régler.
+
+| Partie | Route | Contenu |
+|---|---|---|
+| **Matchs** | `/matchs` | Tableau de bord par stand (classement live du match actif), liste des matchs, feuille de match, classement général |
+| **Saisie** | `/saisie` | Grille des postes du stand servi par l'appareil, puis clavier de série |
+| **Configuration** | `/configuration` | Compétitions, disciplines, types de série, stands & postes, clubs, tireurs |
+
+### Compétition active
+
+Une seule compétition est active **pour toute l'instance** : elle donne son contexte au tableau de
+bord, au classement général et à la saisie. Le réglage vit en base — colonne `competition.active`,
+avec un index unique partiel sur `active = 1` : c'est SQLite qui interdit d'en avoir deux, pas le
+code. On la désigne depuis Configuration → Compétitions ; la bascule est confirmée, car elle
+déplace l'écran de salle et tous les téléphones de saisie à la fois.
+
+### Match actif d'un stand
+
+Le stand existe physiquement ; le match qui s'y déroule change dans la journée. Le match actif se
+**déduit**, et ne se stocke pas :
+
+1. Un match **épinglé** l'emporte, quelle que soit l'heure — c'est le rattrapage : match reporté,
+   deux vagues le même jour, préparation d'un match de l'après-midi.
+2. Sinon, le plus récent du stand dont l'heure est passée, **dans la journée en cours seulement**.
+   Sans cette borne, un stand inoccupé afficherait indéfiniment le match du mois dernier.
+
+La règle est une fonction pure de
+[`match-actif.ts`](packages/shared/src/domain/match-actif.ts), testable sans base. Seule l'épingle
+est stockée (`match.epingle`), et elle aussi est exclusive par stand via un index unique partiel.
+
+### Deux classements, deux moments
+
+Celui du tableau de bord porte sur un match qui se tire et se rafraîchit toutes les 5 secondes ;
+celui de `/matchs/classement` porte sur la saison entière et ne bouge qu'entre deux matchs. Les
+mélanger ferait croire à un classement live qui n'en est pas un.
+
+Le tableau de bord **recalcule les totaux depuis les coups** à chaque appel plutôt que de lire
+`engagement.total_calcule` : c'est un écran de résultats, les coups font foi (§5.4). Le coût reste
+maîtrisé — toutes les séries et tous les coups d'un match sont chargés en deux requêtes.
+
 ## Organisation
 
 Monorepo en npm workspaces, tout TypeScript de bout en bout.

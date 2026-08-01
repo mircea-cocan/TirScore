@@ -150,7 +150,8 @@ describe('impact d’une suppression', () => {
     };
     expect(impact.tireurs).toBe(4);
     expect(impact.engagements).toBe(10);
-    expect(impact.coups).toBe(600);
+    // Les coups d'Estève, du club voisin, ne sont pas comptés.
+    expect(impact.coups).toBe(550);
   });
 
   it('annonce les coups perdus avec un match', async () => {
@@ -167,19 +168,19 @@ describe('suppression en cascade', () => {
     const reponse = await app.inject({ method: 'DELETE', url: '/api/clubs/1' });
 
     expect(reponse.statusCode).toBe(204);
-    // Seul le tireur du club voisin subsiste.
+    // Seul Estève, du club voisin, subsiste — avec son unique engagement.
     expect(compter('tireur')).toBe(1);
-    expect(compter('engagement')).toBe(0);
-    expect(compter('serie')).toBe(0);
-    expect(compter('coup')).toBe(0);
+    expect(compter('engagement')).toBe(1);
+    expect(compter('serie')).toBe(6);
+    expect(compter('coup')).toBe(60);
   });
 
   it('supprimer un match efface ses engagements et leurs coups', async () => {
     await app.inject({ method: 'DELETE', url: '/api/matchs/1' });
 
-    expect(compter('match')).toBe(2);
-    expect(compter('engagement')).toBe(6);
-    expect(compter('serie')).toBe(36);
+    expect(compter('match')).toBe(3);
+    expect(compter('engagement')).toBe(7);
+    expect(compter('serie')).toBe(42);
   });
 
   it('supprimer une compétition efface ses matchs', async () => {
@@ -193,7 +194,8 @@ describe('suppression en cascade', () => {
     await app.inject({ method: 'DELETE', url: '/api/stands/1' });
 
     expect(compter('poste')).toBe(6);
-    expect(compter('match')).toBe(0);
+    // Seul le match de l'après-midi, sur le stand 50 mètres, survit.
+    expect(compter('match')).toBe(1);
     expect(compter('engagement')).toBe(0);
   });
 
@@ -278,7 +280,7 @@ describe('modification d’un engagement', () => {
 
 describe('disciplines proposées par un match', () => {
   it('retirer une discipline supprime les engagements devenus incohérents', async () => {
-    expect(compter('engagement')).toBe(10);
+    expect(compter('engagement')).toBe(11);
 
     const reponse = await app.inject({
       method: 'PATCH',
@@ -288,6 +290,6 @@ describe('disciplines proposées par un match', () => {
     });
 
     expect(reponse.statusCode).toBe(200);
-    expect(compter('engagement')).toBe(6);
+    expect(compter('engagement')).toBe(7);
   });
 });

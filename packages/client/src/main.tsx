@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App.js';
 import { surveillerReconnexion } from './api/file-attente.js';
+import { FournisseurCompetitionActive } from './contexte/CompetitionActive.js';
 import './styles.css';
 
 const racine = document.getElementById('racine');
@@ -15,7 +16,9 @@ createRoot(racine).render(
   <StrictMode>
     {/* Le serveur renvoie index.html sur toute route hors /api : le routage vit côté client. */}
     <BrowserRouter>
-      <App />
+      <FournisseurCompetitionActive>
+        <App />
+      </FournisseurCompetitionActive>
     </BrowserRouter>
   </StrictMode>,
 );

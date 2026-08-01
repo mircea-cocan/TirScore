@@ -134,12 +134,17 @@ export function semer(db: Db): void {
     .run();
 
   // --- Compétitions ------------------------------------------------------
+  // Les dates sont relatives au jour où le seed tourne : le tableau de bord montre alors un match
+  // en cours, ce qu'une date figée ne permettrait pas.
+  const aujourdhui = new Date();
+  const annee = aujourdhui.getFullYear();
   const interne = db
     .insert(competition)
     .values({
-      nom: 'Championnat interne 2026',
+      nom: `Championnat interne ${annee}`,
       type: 'interne',
-      annee: 2026,
+      annee,
+      active: true,
       // Interne : moyenne des 3 meilleurs matchs, catégories par sexe (§4 conception).
       classementConfig: classementConfigSchema.parse({
         axes: ['sexe'],
@@ -151,9 +156,9 @@ export function semer(db: Db): void {
 
   db.insert(competition)
     .values({
-      nom: 'Interclub TAR 2026',
+      nom: `Interclub TAR ${annee}`,
       type: 'interclub',
-      annee: 2026,
+      annee,
       // Interclub : meilleur match, catégories sexe × âge.
       classementConfig: classementConfigSchema.parse({
         axes: ['sexe', 'age'],
@@ -163,7 +168,15 @@ export function semer(db: Db): void {
     .run();
 
   // --- Trois matchs internes, avec engagements et scores ------------------
-  const moments = ['2026-01-18T09:00', '2026-02-15T09:00', '2026-03-15T09:00'];
+  // Les deux premiers sont passés, le troisième se tire aujourd'hui à 9 h : c'est celui que le
+  // tableau de bord retiendra comme match actif du stand 10 mètres.
+  const moments = [
+    momentA(aujourdhui, -60, 9),
+    momentA(aujourdhui, -30, 9),
+    // À l'heure ronde en cours : le match a forcément commencé, quelle que soit l'heure à laquelle
+    // le seed tourne. Une heure fixe le rendrait « à venir » un matin et « passé » un soir.
+    momentA(aujourdhui, 0, aujourdhui.getHours()),
+  ];
   const matchs = moments.map((moment) => {
     const ligne = db
       .insert(match)
@@ -174,7 +187,25 @@ export function semer(db: Db): void {
     return ligne;
   });
 
-  // Feuilles de match plausibles : une ligne de six séries par tireur et par match.
+  // Un match encore à venir sur le stand 50 m, pour illustrer « aucun match · prochain » et
+  // l'épingle qui permet de le préparer à l'avance.
+  const matchTar = db
+    .insert(match)
+    .values({
+      competitionId: interne.id,
+      standId: stand50m.id,
+      moment: momentA(aujourdhui, 1, 14),
+      libelleCreneau: 'Après-midi',
+    })
+    .returning()
+    .get();
+  db.insert(matchDiscipline).values({ matchId: matchTar.id, disciplineId: tar830.id }).run();
+
+  /**
+   * Feuilles de match plausibles. Le troisième match est celui du jour : il est volontairement
+   * incomplet pour certains tireurs, afin que le tableau de bord montre un match en cours plutôt
+   * qu'un match terminé.
+   */
   const feuilles: Record<string, number[][]> = {
     Ardent: [
       [96, 95, 97, 94, 96, 95],
@@ -184,12 +215,12 @@ export function semer(db: Db): void {
     Berger: [
       [92, 93, 91, 94, 92, 93],
       [94, 92, 95, 93, 94, 92],
-      [93, 94, 92, 95, 93, 94],
+      [93, 94, 92, 95], // en cours : quatre séries sur six
     ],
     Cordier: [
       [88, 90, 89, 87, 91, 88],
       [90, 91, 89, 92, 90, 88],
-      [91, 89, 92, 90, 91, 90],
+      [91, 89, 92], // en cours : trois séries sur six
     ],
     // Delcourt n'a tiré qu'un match : il restera « NC » avec un seuil de 3 (§5.5).
     Delcourt: [[97, 98, 96, 97, 99, 96]],
@@ -215,6 +246,33 @@ export function semer(db: Db): void {
       });
     });
   }
+
+  // Estève tire le match du jour, avec une série entamée : le tableau de bord affiche alors un
+  // total partiel, cas que six séries pleines ne montreraient jamais.
+  const esteve = tireurs.find((t) => t.nom === 'Estève')!;
+  const engagementEsteve = creerEngagement(db, matchs[2]!.id, {
+    tireurId: esteve.id,
+    disciplineId: issf10m.id,
+    posteId: postes10m[4]!.id,
+    relais: null,
+  });
+  soumettreSerie(db, engagementEsteve, 1, { valeurs: coupsPourTotal(94), temps: null });
+  soumettreSerie(db, engagementEsteve, 2, { valeurs: coupsPourTotal(93), temps: null });
+  soumettreSerie(db, engagementEsteve, 3, {
+    valeurs: [10, 9, 10, 9, null, null, null, null, null, null],
+    temps: null,
+  });
+}
+
+/** Horodatage `YYYY-MM-DDTHH:mm` à `decalageJours` du jour donné, à l'heure voulue. */
+function momentA(reference: Date, decalageJours: number, heure: number): string {
+  const date = new Date(reference);
+  date.setDate(date.getDate() + decalageJours);
+  const deuxChiffres = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${deuxChiffres(date.getMonth() + 1)}-${deuxChiffres(date.getDate())}` +
+    `T${deuxChiffres(heure)}:00`
+  );
 }
 
 /**

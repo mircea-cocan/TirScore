@@ -233,10 +233,15 @@ describe('classement (§5.5)', () => {
     expect(corps.classements.map((c) => c.categorie).sort()).toEqual(['Dame', 'Homme']);
 
     const hommes = corps.classements.find((c) => c.categorie === 'Homme')!;
-    // Delcourt n'a qu'un match sur les 3 requis : NC, sans rang, en bas de sa catégorie.
+    // Delcourt et Estève n'ont pas les 3 participations requises : NC, sans rang, en bas de la
+    // catégorie — et rangés entre eux par score décroissant.
     const delcourt = hommes.lignes.find((l) => l.nom === 'Delcourt')!;
     expect(delcourt.nonClasse).toBe(true);
     expect(delcourt.rang).toBeNull();
-    expect(hommes.lignes.at(-1)!.nom).toBe('Delcourt');
+    expect(hommes.lignes.map((l) => [l.nom, l.nonClasse])).toEqual([
+      ['Berger', false],
+      ['Delcourt', true],
+      ['Estève', true],
+    ]);
   });
 });

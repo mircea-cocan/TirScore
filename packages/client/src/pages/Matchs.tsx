@@ -10,6 +10,7 @@ import {
   MessageErreur,
 } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { useCompetitionActive } from '../contexte/CompetitionActive.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
 
 /**
@@ -18,7 +19,9 @@ import { messageDErreur, useChargement } from '../hooks/useChargement.js';
  * de son stand (un match = une vague).
  */
 export function Matchs() {
-  const matchs = useChargement(() => api.matchs.lister());
+  const { competition } = useCompetitionActive();
+  // La liste suit la compétition active : c'est ce qui donne son sens au contexte global.
+  const matchs = useChargement(() => api.matchs.lister(competition?.id), [competition?.id]);
   const competitions = useChargement(() => api.competitions.lister());
   const stands = useChargement(() => api.stands.lister());
   const disciplines = useChargement(() => api.disciplines.lister());
@@ -33,8 +36,12 @@ export function Matchs() {
 
   return (
     <Page
-      titre="Matchs"
-      description="Chaque match ouvre une vague de tir : un stand, un créneau, une ou plusieurs disciplines."
+      titre="Tous les matchs"
+      description={
+        competition
+          ? `${competition.nom} · un stand, un créneau, une ou plusieurs disciplines.`
+          : 'Chaque match ouvre une vague de tir : un stand, un créneau, une ou plusieurs disciplines.'
+      }
       action={
         <button type="button" onClick={() => setCreation(true)} disabled={!pret}>
           Nouveau match

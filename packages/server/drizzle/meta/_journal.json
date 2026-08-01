@@ -15,6 +15,13 @@
       "when": 1785443544802,
       "tag": "0001_lively_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1785541789589,
+      "tag": "0002_sparkling_jubilee",
+      "breakpoints": true
     }
   ]
 }

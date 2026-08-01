@@ -13,6 +13,8 @@
   --accent: #47b3ff;
   --succes: #4ec98b;
   --erreur: #ff6b6b;
+  /* Marqueur « épinglé » : distinct de l'accent et des couleurs sémantiques succès/erreur. */
+  --ambre: #f2b544;
   --rayon: 10px;
 
   color-scheme: dark;
@@ -80,8 +82,208 @@ body {
   margin: 14px 0 0;
 }
 
-.onglets.secondaires {
+.onglets {
   margin-bottom: 14px;
+}
+
+/* Contexte actif : visible partout, modifiable seulement en Configuration. */
+.contexte-actif {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+  text-decoration: none;
+  color: inherit;
+}
+
+.contexte-actif:hover {
+  border-color: var(--accent);
+}
+
+.contexte-actif .libelle {
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--texte-secondaire);
+}
+
+.contexte-actif .valeur {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Sous-navigation d'une partie : second niveau, discret. */
+.sous-onglets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-bottom: 1px solid var(--trait);
+  margin-bottom: 16px;
+}
+
+.sous-onglet {
+  padding: 6px 2px 8px;
+  color: var(--texte-secondaire);
+  font-size: 0.92rem;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.sous-onglet.actif {
+  color: var(--texte);
+  border-bottom-color: var(--accent);
+}
+
+/* Sélecteur de stand : sert aussi de vue d'ensemble du tableau de bord. */
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.segment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 190px;
+  min-height: 60px;
+  padding: 9px 12px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+  color: var(--texte-secondaire);
+  text-align: left;
+}
+
+.segment[aria-current='true'] {
+  background: var(--fond-actif);
+  border-color: var(--accent);
+  color: var(--texte);
+}
+
+.segment .titre-segment {
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+
+/* Marqueurs d'état */
+.marqueur {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.marqueur--actif {
+  color: var(--succes);
+  background: color-mix(in srgb, var(--succes) 16%, transparent);
+}
+
+.marqueur--epingle {
+  color: var(--ambre);
+  background: color-mix(in srgb, var(--ambre) 16%, transparent);
+}
+
+.marqueur--attente {
+  color: var(--texte-secondaire);
+  background: color-mix(in srgb, var(--texte-secondaire) 14%, transparent);
+}
+
+button.epingle {
+  border-color: var(--ambre);
+  color: var(--ambre);
+}
+
+button.fantome {
+  background: transparent;
+}
+
+/* Tableau de résultats live */
+.resultats .rang {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.resultats .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.resultats .serie-vide {
+  color: color-mix(in srgb, var(--texte-secondaire) 55%, transparent);
+}
+
+.resultats .serie-cours {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.resultats .total {
+  font-weight: 700;
+}
+
+.resultats tr.ligne-cours td {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.resultats tr.ligne-cours td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Avancement : un point par série */
+.progression {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.progression i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--texte-secondaire) 40%, transparent);
+}
+
+.progression i.faite {
+  background: var(--succes);
+}
+
+.progression i.cours {
+  background: var(--accent);
+}
+
+.fil {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  color: var(--texte-secondaire);
+  font-size: 0.9rem;
+}
+
+.fil b {
+  color: var(--texte);
+}
+
+.fil .total {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.grille-postes-saisie li button {
+  width: 100%;
+  align-items: flex-start;
 }
 
 .onglet {

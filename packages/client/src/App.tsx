@@ -1,42 +1,52 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router';
+import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { api, type Sante } from './api/client.js';
-import { Accueil } from './pages/Accueil.js';
-import { Classements } from './pages/Classements.js';
+import { SousMenu } from './composants/SousMenu.js';
+import { useCompetitionActive } from './contexte/CompetitionActive.js';
+import { ClassementGeneral } from './pages/ClassementGeneral.js';
 import { Clubs } from './pages/Clubs.js';
-import { Disciplines } from './pages/Disciplines.js';
 import { Competitions } from './pages/Competitions.js';
+import { Disciplines } from './pages/Disciplines.js';
 import { MatchDetailPage } from './pages/MatchDetail.js';
 import { Matchs } from './pages/Matchs.js';
 import { Saisie } from './pages/Saisie.js';
 import { Stands } from './pages/Stands.js';
+import { TableauDeBord } from './pages/TableauDeBord.js';
 import { Tireurs } from './pages/Tireurs.js';
 import { TypesSerie } from './pages/TypesSerie.js';
 
 /**
- * Coquille de l'application. Deux usages dans un même client (§2) :
- * l'administration au navigateur, la saisie au pouce sur smartphone.
+ * Coquille de l'application — trois parties, dans l'ordre d'usage.
+ *
+ * On ouvre TirScore pour suivre un match, parfois pour saisir, rarement pour régler. La
+ * compétition active, réglée pour tout le club, donne son contexte aux deux premières.
  */
 
-const NAVIGATION = [
-  { chemin: '/', libelle: 'Accueil', exact: true },
-  { chemin: '/competitions', libelle: 'Compétitions' },
+const PARTIES = [
   { chemin: '/matchs', libelle: 'Matchs' },
   { chemin: '/saisie', libelle: 'Saisie' },
-  { chemin: '/classements', libelle: 'Classements' },
+  { chemin: '/configuration', libelle: 'Configuration' },
 ];
 
-const REFERENTIEL = [
-  { chemin: '/tireurs', libelle: 'Tireurs' },
-  { chemin: '/clubs', libelle: 'Clubs' },
-  { chemin: '/stands', libelle: 'Stands' },
-  { chemin: '/disciplines', libelle: 'Disciplines' },
-  { chemin: '/types-serie', libelle: 'Types de série' },
+const SOUS_MENU_MATCHS = [
+  { chemin: '/matchs', libelle: 'Tableau de bord', exact: true },
+  { chemin: '/matchs/tous', libelle: 'Tous les matchs' },
+  { chemin: '/matchs/classement', libelle: 'Classement général' },
+];
+
+const SOUS_MENU_CONFIGURATION = [
+  { chemin: '/configuration/competitions', libelle: 'Compétitions' },
+  { chemin: '/configuration/disciplines', libelle: 'Disciplines' },
+  { chemin: '/configuration/types-serie', libelle: 'Types de série' },
+  { chemin: '/configuration/stands', libelle: 'Stands & postes' },
+  { chemin: '/configuration/clubs', libelle: 'Clubs' },
+  { chemin: '/configuration/tireurs', libelle: 'Tireurs' },
 ];
 
 export function App() {
   const [sante, setSante] = useState<Sante | null>(null);
   const [horsLigne, setHorsLigne] = useState(!navigator.onLine);
+  const { competition } = useCompetitionActive();
 
   useEffect(() => {
     const sonder = () =>
@@ -45,7 +55,7 @@ export function App() {
         .then(setSante)
         .catch(() => setSante(null));
     sonder();
-    // Rafraîchissement périodique : le WebSocket n'arrivera que si le besoin se confirme (§3).
+    // Rafraîchissement périodique : le WebSocket reste l'étape 7 du découpage (§10).
     const minuterie = window.setInterval(sonder, 30_000);
 
     const majReseau = () => setHorsLigne(!navigator.onLine);
@@ -62,26 +72,21 @@ export function App() {
     <div className="application">
       <header className="entete">
         <h1>TirScore</h1>
+
+        {/* Visible partout, modifiable seulement en Configuration : basculer déplace l'écran de
+            salle et tous les téléphones de saisie. */}
+        <NavLink to="/configuration/competitions" className="contexte-actif">
+          <span className="libelle">Compétition active · tout le club</span>
+          <span className="valeur">{competition?.nom ?? 'aucune — à désigner'}</span>
+        </NavLink>
+
         <span className={`etat ${horsLigne ? 'hors-ligne' : sante ? 'ok' : 'erreur'}`}>
-          {horsLigne ? 'hors ligne' : sante ? 'serveur joignable' : 'serveur injoignable'}
+          {horsLigne ? 'hors ligne' : sante ? 'en ligne' : 'serveur injoignable'}
         </span>
       </header>
 
       <nav className="onglets">
-        {NAVIGATION.map(({ chemin, libelle, exact }) => (
-          <NavLink
-            key={chemin}
-            to={chemin}
-            end={exact}
-            className={({ isActive }) => (isActive ? 'onglet actif' : 'onglet')}
-          >
-            {libelle}
-          </NavLink>
-        ))}
-      </nav>
-
-      <nav className="onglets secondaires">
-        {REFERENTIEL.map(({ chemin, libelle }) => (
+        {PARTIES.map(({ chemin, libelle }) => (
           <NavLink
             key={chemin}
             to={chemin}
@@ -94,17 +99,27 @@ export function App() {
 
       <main className="contenu">
         <Routes>
-          <Route path="/" element={<Accueil />} />
-          <Route path="/clubs" element={<Clubs />} />
-          <Route path="/tireurs" element={<Tireurs />} />
-          <Route path="/stands" element={<Stands />} />
-          <Route path="/types-serie" element={<TypesSerie />} />
-          <Route path="/disciplines" element={<Disciplines />} />
-          <Route path="/competitions" element={<Competitions />} />
-          <Route path="/matchs" element={<Matchs />} />
-          <Route path="/matchs/:id" element={<MatchDetailPage />} />
+          <Route path="/" element={<Navigate to="/matchs" replace />} />
+
+          <Route path="/matchs" element={<SousMenu liens={SOUS_MENU_MATCHS} />}>
+            <Route index element={<TableauDeBord />} />
+            <Route path="tous" element={<Matchs />} />
+            <Route path="classement" element={<ClassementGeneral />} />
+            <Route path=":id" element={<MatchDetailPage />} />
+          </Route>
+
           <Route path="/saisie" element={<Saisie />} />
-          <Route path="/classements" element={<Classements />} />
+
+          <Route path="/configuration" element={<SousMenu liens={SOUS_MENU_CONFIGURATION} />}>
+            <Route index element={<Navigate to="competitions" replace />} />
+            <Route path="competitions" element={<Competitions />} />
+            <Route path="disciplines" element={<Disciplines />} />
+            <Route path="types-serie" element={<TypesSerie />} />
+            <Route path="stands" element={<Stands />} />
+            <Route path="clubs" element={<Clubs />} />
+            <Route path="tireurs" element={<Tireurs />} />
+          </Route>
+
           <Route path="*" element={<p className="carte">Page inconnue.</p>} />
         </Routes>
       </main>

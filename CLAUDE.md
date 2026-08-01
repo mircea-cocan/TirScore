@@ -18,6 +18,12 @@ Les commentaires du code renvoient aux sections (`§5.3`, `§6.3`…). Garder ce
 - **Un tireur n'a qu'un engagement par match**, sa discipline doit être proposée par le match, et
   son poste appartenir au stand du match.
 - **Aucune adresse IP en dur** : les clients joignent le serveur par `tirscore.local`.
+- **Une seule compétition active par instance**, et **un seul match épinglé par stand** : garantis
+  par des index uniques partiels, pas par le code. Ne pas contourner.
+- **Le match actif ne se stocke pas**, il se déduit (`choisirMatchActif`). Seule l'épingle, qui est
+  l'exception, est en base.
+- **Les horodatages `moment` sont locaux** (`YYYY-MM-DDTHH:mm`) : les comparer entre eux en texte,
+  jamais à un ISO UTC. Passer par `horodatageLocal()`.
 
 ## Où va quoi
 

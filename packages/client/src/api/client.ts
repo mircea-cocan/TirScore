@@ -123,6 +123,40 @@ export interface Competition {
   type: TypeCompetition;
   annee: number;
   classementConfig: ClassementConfig;
+  /** Compétition active de l'instance : une seule à la fois, pour tout le club. */
+  active: boolean;
+}
+
+/** Match actif d'un stand et son classement live (partie « Matchs »). */
+export interface ResumeStand {
+  stand: { id: number; nom: string; distance: number };
+  match: (MatchListe & { disciplines: string[] }) | null;
+  source: 'epingle' | 'deduit' | null;
+  prochain: MatchListe | null;
+  nbPostes: number;
+  nbEngagements: number;
+}
+
+export interface LigneTableauDeBord {
+  engagementId: number;
+  rang: number | null;
+  posteId: number;
+  posteNumero: number;
+  tireur: { id: number; nom: string; prenom: string; licence: string };
+  clubNom: string;
+  disciplineNom: string;
+  series: Array<{ ordre: number; nom: string; total: number; complete: boolean; entame: boolean }>;
+  total: number;
+  nbDix: number;
+  nbMouches: number;
+  nbSeries: number;
+  nbSeriesCompletes: number;
+  complete: boolean;
+}
+
+export interface DetailStand extends ResumeStand {
+  competition: Competition;
+  lignes: LigneTableauDeBord[];
 }
 
 export interface MatchListe {
@@ -131,6 +165,7 @@ export interface MatchListe {
   standId: number;
   moment: string;
   libelleCreneau: string | null;
+  epingle: boolean;
   competitionNom: string;
   standNom: string;
 }
@@ -141,6 +176,7 @@ export interface MatchDetail {
   standId: number;
   moment: string;
   libelleCreneau: string | null;
+  epingle: boolean;
   competition: Competition;
   stand: { id: number; nom: string; distance: number };
   disciplines: Array<{ id: number; nom: string }>;
@@ -260,6 +296,20 @@ export const api = {
     supprimer: (id: number) => envoyer<void>('DELETE', `/disciplines/${id}`),
   },
 
+  /** Contexte actif de l'instance et tableau de bord. */
+  contexte: {
+    competitionActive: () =>
+      appeler<{ competition: Competition | null }>('/competitions/active').then(
+        (r) => r.competition,
+      ),
+    activer: (competitionId: number) =>
+      envoyer<Competition>('POST', `/competitions/${competitionId}/activer`),
+    stands: () => appeler<{ competition: Competition; stands: ResumeStand[] }>('/tableau-de-bord'),
+    stand: (standId: number) => appeler<DetailStand>(`/stands/${standId}/tableau-de-bord`),
+    epingler: (matchId: number, epingle: boolean) =>
+      envoyer<MatchListe>('PUT', `/matchs/${matchId}/epingle`, { epingle }),
+  },
+
   competitions: {
     lister: () => appeler<Competition[]>('/competitions'),
     lire: (id: number) => appeler<Competition>(`/competitions/${id}`),
@@ -273,7 +323,11 @@ export const api = {
   },
 
   matchs: {
-    lister: () => appeler<MatchListe[]>('/matchs'),
+    /** Sans `competitionId`, tous les matchs ; avec, ceux de la compétition active. */
+    lister: (competitionId?: number) =>
+      appeler<MatchListe[]>(
+        competitionId === undefined ? '/matchs' : `/matchs?competition=${competitionId}`,
+      ),
     lire: (id: number) => appeler<MatchDetail>(`/matchs/${id}`),
     creer: (payload: MatchCreation) => envoyer<MatchListe>('POST', '/matchs', payload),
     modifier: (id: number, payload: MatchModification) =>

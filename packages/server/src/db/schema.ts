@@ -6,7 +6,7 @@ import type {
   Sexe,
   TypeCompetition,
 } from '@tirscore/shared';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -15,6 +15,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
 /**
@@ -116,14 +117,31 @@ export const disciplineTypeSerie = sqliteTable(
 // Compétitions et matchs
 // ---------------------------------------------------------------------------
 
-export const competition = sqliteTable('competition', {
-  id: id(),
-  nom: text('nom').notNull(),
-  type: text('type').$type<TypeCompetition>().notNull(),
-  annee: integer('annee').notNull(),
-  /** Axes de catégorie, agrégation « N meilleurs matchs + opération », seuil. */
-  classementConfig: text('classement_config', { mode: 'json' }).$type<ClassementConfig>().notNull(),
-});
+export const competition = sqliteTable(
+  'competition',
+  {
+    id: id(),
+    nom: text('nom').notNull(),
+    type: text('type').$type<TypeCompetition>().notNull(),
+    annee: integer('annee').notNull(),
+    /** Axes de catégorie, agrégation « N meilleurs matchs + opération », seuil. */
+    classementConfig: text('classement_config', { mode: 'json' })
+      .$type<ClassementConfig>()
+      .notNull(),
+    /**
+     * Compétition active de l'instance : elle donne son contexte au tableau de bord et à la saisie.
+     * Une seule à la fois, pour tout le club.
+     */
+    active: integer('active', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [
+    // Index unique partiel : SQLite interdit lui-même une seconde compétition active. La règle ne
+    // dépend donc pas du code applicatif.
+    uniqueIndex('competition_active_unique')
+      .on(t.active)
+      .where(sql`${t.active} = 1`),
+  ],
+);
 
 /** Un match = un stand à un moment donné, rattaché à une compétition. */
 export const match = sqliteTable(
@@ -139,8 +157,20 @@ export const match = sqliteTable(
     /** `YYYY-MM-DDTHH:mm`. */
     moment: text('moment').notNull(),
     libelleCreneau: text('libelle_creneau'),
+    /**
+     * Force ce match comme match actif de son stand, quelle que soit l'heure.
+     * Sans épingle, le match actif se déduit de `moment` — voir `choisirMatchActif` (shared).
+     */
+    epingle: integer('epingle', { mode: 'boolean' }).notNull().default(false),
   },
-  (t) => [index('match_competition_idx').on(t.competitionId)],
+  (t) => [
+    index('match_competition_idx').on(t.competitionId),
+    index('match_stand_idx').on(t.standId),
+    // Un seul match épinglé par stand, garanti par la base.
+    uniqueIndex('match_epingle_stand_unique')
+      .on(t.standId)
+      .where(sql`${t.epingle} = 1`),
+  ],
 );
 
 /** Un match propose 1..N disciplines (ex. 830 et 832 côte à côte). */

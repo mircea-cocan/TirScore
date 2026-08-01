@@ -18,6 +18,7 @@ import {
   MessageErreur,
 } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
+import { useCompetitionActive } from '../contexte/CompetitionActive.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
 
 const LIBELLE_OPERATION: Record<OperationAgregation, string> = {
@@ -33,6 +34,26 @@ const LIBELLE_OPERATION: Record<OperationAgregation, string> = {
 export function Competitions() {
   const { donnees, chargement, erreur, recharger } = useChargement(() => api.competitions.lister());
   const [edite, setEdite] = useState<Competition | 'nouveau' | null>(null);
+  const [erreurActivation, setErreurActivation] = useState<string | null>(null);
+  const { rafraichir } = useCompetitionActive();
+
+  /** Basculer la compétition active déplace l'écran de salle et tous les téléphones de saisie. */
+  async function activer(competition: Competition) {
+    setErreurActivation(null);
+    const confirme = window.confirm(
+      `Rendre « ${competition.nom} » active pour tout le club ?\n\n` +
+        'Le tableau de bord et la saisie basculeront sur cette compétition, sur tous les appareils.',
+    );
+    if (!confirme) return;
+
+    try {
+      await api.contexte.activer(competition.id);
+      recharger();
+      rafraichir();
+    } catch (e: unknown) {
+      setErreurActivation(messageDErreur(e));
+    }
+  }
 
   if (chargement && !donnees) return <Chargement />;
 
@@ -47,6 +68,7 @@ export function Competitions() {
       }
     >
       <MessageErreur message={erreur} />
+      <MessageErreur message={erreurActivation} />
 
       {edite && (
         <FormulaireCompetition
@@ -71,10 +93,17 @@ export function Competitions() {
                   · {competition.annee} · {competition.type}
                 </span>
               </h3>
+              {competition.active && <span className="marqueur marqueur--actif">active</span>}
               <div className="colonne-actions">
-                <Link className="bouton" to={`/classements?competition=${competition.id}`}>
-                  Classement
-                </Link>
+                {competition.active ? (
+                  <Link className="bouton" to="/matchs/classement">
+                    Classement
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => void activer(competition)}>
+                    Rendre active
+                  </button>
+                )}
                 <button type="button" onClick={() => setEdite(competition)}>
                   Modifier
                 </button>

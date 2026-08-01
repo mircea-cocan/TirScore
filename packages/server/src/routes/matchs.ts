@@ -9,6 +9,7 @@ import {
 } from '@tirscore/shared';
 import { and, asc, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import {
   competition,
   discipline,
@@ -68,20 +69,28 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
   });
 
   // --- Matchs ------------------------------------------------------------
-  app.get('/matchs', async () =>
-    db
+  /** `?competition=` restreint la liste : c'est ainsi que le client suit la compétition active. */
+  const filtreMatchsSchema = z.object({
+    competition: z.coerce.number().int().positive().optional(),
+  });
+
+  app.get('/matchs', async (requete) => {
+    const { competition: competitionId } = filtreMatchsSchema.parse(requete.query);
+
+    return db
       .select({ match, competitionNom: competition.nom, standNom: stand.nom })
       .from(match)
       .innerJoin(competition, eq(competition.id, match.competitionId))
       .innerJoin(stand, eq(stand.id, match.standId))
+      .where(competitionId === undefined ? undefined : eq(match.competitionId, competitionId))
       .orderBy(asc(match.moment))
       .all()
       .map((ligne) => ({
         ...ligne.match,
         competitionNom: ligne.competitionNom,
         standNom: ligne.standNom,
-      })),
-  );
+      }));
+  });
 
   /** Structure du match : disciplines proposées et postes du stand (§6.1). */
   app.get('/matchs/:id', async (requete) => {
