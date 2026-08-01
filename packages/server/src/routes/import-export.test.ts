@@ -267,6 +267,229 @@ describe('import des disciplines', () => {
   });
 });
 
+describe('export et import des tireurs', () => {
+  interface DocumentTireurs {
+    format: string;
+    clubs: Array<{ nom: string; affiliation: string | null }>;
+    tireurs: Array<{ licence: string; nom: string; club: string; dateNaissance: string }>;
+  }
+
+  async function exporterTireurs(): Promise<DocumentTireurs> {
+    const reponse = await app.inject({ method: 'GET', url: '/api/configuration/tireurs/export' });
+    expect(reponse.statusCode).toBe(200);
+    return reponse.json() as DocumentTireurs;
+  }
+
+  it('porte les clubs et rattache chaque tireur au sien, par nom', async () => {
+    const document = await exporterTireurs();
+
+    expect(document.format).toBe('tirscore.tireurs');
+    expect(document.clubs.map((c) => c.nom)).toEqual([
+      'Stand de tir du Val',
+      'Tir Sportif de la Plaine',
+    ]);
+    expect(document.tireurs).toHaveLength(5);
+    expect(document.tireurs.find((t) => t.nom === 'Estève')!.club).toBe('Tir Sportif de la Plaine');
+  });
+
+  it('réimporte son propre export sans rien changer', async () => {
+    const document = await exporterTireurs();
+    const avant = { clubs: compter('club'), tireurs: compter('tireur') };
+
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: { document, mode: 'ajouter' },
+    });
+
+    expect(reponse.statusCode).toBe(200);
+    expect((reponse.json() as { tireurs: { crees: string[] } }).tireurs.crees).toEqual([]);
+    expect(compter('club')).toBe(avant.clubs);
+    expect(compter('tireur')).toBe(avant.tireurs);
+  });
+
+  it('crée le club et les tireurs absents', async () => {
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: {
+        document: {
+          format: 'tirscore.tireurs',
+          version: 1,
+          clubs: [{ nom: 'Tir Club des Coteaux', affiliation: '02 34 567' }],
+          tireurs: [
+            {
+              licence: '00445566',
+              nom: 'Fabre',
+              prenom: 'Léa',
+              sexe: 'F',
+              dateNaissance: '1998-03-21',
+              club: 'Tir Club des Coteaux',
+            },
+          ],
+        },
+      },
+    });
+
+    expect(reponse.statusCode).toBe(200);
+    const rapport = reponse.json() as { clubs: { crees: string[] }; tireurs: { crees: string[] } };
+    expect(rapport.clubs.crees).toEqual(['Tir Club des Coteaux']);
+    expect(rapport.tireurs.crees).toEqual(['00445566 — Fabre Léa']);
+
+    const tireurs = (await app.inject({ method: 'GET', url: '/api/tireurs' })).json() as Array<{
+      licence: string;
+      clubNom: string;
+    }>;
+    expect(tireurs.find((t) => t.licence === '00445566')!.clubNom).toBe('Tir Club des Coteaux');
+  });
+
+  it('reconnaît un tireur par sa licence, pas par son nom', async () => {
+    const document = await exporterTireurs();
+    // Même licence, nom marital différent : c'est le même tireur.
+    document.tireurs = document.tireurs.map((t) =>
+      t.licence === '00112233' ? { ...t, nom: 'Ardent-Dubois' } : t,
+    );
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: { document, mode: 'remplacer' },
+    });
+
+    expect(compter('tireur')).toBe(5);
+    const tireurs = (await app.inject({ method: 'GET', url: '/api/tireurs' })).json() as Array<{
+      licence: string;
+      nom: string;
+    }>;
+    expect(tireurs.find((t) => t.licence === '00112233')!.nom).toBe('Ardent-Dubois');
+  });
+
+  it('laisse le tireur intact en mode ajouter', async () => {
+    const document = await exporterTireurs();
+    document.tireurs = document.tireurs.map((t) =>
+      t.licence === '00112233' ? { ...t, nom: 'Écrasé' } : t,
+    );
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: { document, mode: 'ajouter' },
+    });
+
+    const tireurs = (await app.inject({ method: 'GET', url: '/api/tireurs' })).json() as Array<{
+      licence: string;
+      nom: string;
+    }>;
+    expect(tireurs.find((t) => t.licence === '00112233')!.nom).toBe('Ardent');
+  });
+
+  it('refuse un club référencé mais introuvable', async () => {
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: {
+        document: {
+          format: 'tirscore.tireurs',
+          version: 1,
+          clubs: [],
+          tireurs: [
+            {
+              licence: '00998811',
+              nom: 'Sansclub',
+              prenom: 'Jean',
+              sexe: 'H',
+              dateNaissance: '1990-01-01',
+              club: 'Club fantôme',
+            },
+          ],
+        },
+      },
+    });
+
+    expect(reponse.statusCode).toBe(400);
+    expect((reponse.json() as { message: string }).message).toMatch(/Club fantôme/);
+  });
+
+  it('refuse deux fois la même licence dans le document', async () => {
+    const tireur = {
+      licence: '00112233',
+      nom: 'Doublon',
+      prenom: 'Jean',
+      sexe: 'H',
+      dateNaissance: '1990-01-01',
+      club: 'Stand de tir du Val',
+    };
+
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: {
+        document: { format: 'tirscore.tireurs', version: 1, clubs: [], tireurs: [tireur, tireur] },
+      },
+    });
+
+    expect(reponse.statusCode).toBe(400);
+    expect((reponse.json() as { message: string }).message).toMatch(/Licences en double/);
+  });
+
+  it('refuse une date de naissance mal formée', async () => {
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: {
+        document: {
+          format: 'tirscore.tireurs',
+          version: 1,
+          clubs: [],
+          tireurs: [
+            {
+              licence: '00778899',
+              nom: 'Datefausse',
+              prenom: 'Paul',
+              sexe: 'H',
+              dateNaissance: '21/03/1998',
+              club: 'Stand de tir du Val',
+            },
+          ],
+        },
+      },
+    });
+
+    expect(reponse.statusCode).toBe(400);
+    expect((reponse.json() as { message: string }).message).toMatch(/YYYY-MM-DD/);
+  });
+
+  it('n’écrit rien en mode aperçu', async () => {
+    const avant = compter('tireur');
+
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/configuration/tireurs/import',
+      payload: {
+        document: {
+          format: 'tirscore.tireurs',
+          version: 1,
+          clubs: [],
+          tireurs: [
+            {
+              licence: '00553311',
+              nom: 'Aperçu',
+              prenom: 'Marie',
+              sexe: 'F',
+              dateNaissance: '1985-07-14',
+              club: 'Stand de tir du Val',
+            },
+          ],
+        },
+        apercu: true,
+      },
+    });
+
+    expect((reponse.json() as { tireurs: { crees: string[] } }).tireurs.crees).toHaveLength(1);
+    expect(compter('tireur')).toBe(avant);
+  });
+});
+
 describe('export et import des stands', () => {
   it('rend les stands avec leur nombre de postes', async () => {
     const reponse = await app.inject({ method: 'GET', url: '/api/configuration/stands/export' });

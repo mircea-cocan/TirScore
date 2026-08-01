@@ -11,9 +11,11 @@ import type {
   DisciplineModification,
   DocumentDisciplines,
   DocumentStands,
+  DocumentTireurs,
   ModeImport,
   RapportImportDisciplines,
   RapportImportStands,
+  RapportImportTireurs,
   EngagementCreation,
   EngagementModification,
   MatchCreation,
@@ -326,6 +328,15 @@ export const api = {
     exporterStands: () => appeler<DocumentStands>('/configuration/stands/export'),
     importerStands: (document: unknown, mode: ModeImport, apercu: boolean) =>
       envoyer<RapportImportStands>('POST', '/configuration/stands/import', {
+        document,
+        mode,
+        apercu,
+      }),
+
+    /** Un même document porte les clubs et les tireurs. */
+    exporterTireurs: () => appeler<DocumentTireurs>('/configuration/tireurs/export'),
+    importerTireurs: (document: unknown, mode: ModeImport, apercu: boolean) =>
+      envoyer<RapportImportTireurs>('POST', '/configuration/tireurs/import', {
         document,
         mode,
         apercu,

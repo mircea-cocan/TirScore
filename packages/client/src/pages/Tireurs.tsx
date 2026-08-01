@@ -2,6 +2,7 @@ import { trancheAge, type Sexe } from '@tirscore/shared';
 import { useState, type FormEvent } from 'react';
 import { api, type Tireur } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import { EchangeTireurs } from '../composants/ImportExport.js';
 import {
   BarreActions,
   ChampSelection,
@@ -36,13 +37,21 @@ export function Tireurs() {
       titre="Tireurs"
       description={`Catégories d’âge calculées pour l’année ${ANNEE_COURANTE}.`}
       action={
-        <button
-          type="button"
-          onClick={() => setEdite('nouveau')}
-          disabled={listeClubs.length === 0}
-        >
-          Nouveau tireur
-        </button>
+        <div className="colonne-actions">
+          <EchangeTireurs
+            onImporte={() => {
+              tireurs.recharger();
+              clubs.recharger();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setEdite('nouveau')}
+            disabled={listeClubs.length === 0}
+          >
+            Nouveau tireur
+          </button>
+        </div>
       }
     >
       <MessageErreur message={tireurs.erreur} />

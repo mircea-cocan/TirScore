@@ -1,5 +1,6 @@
 import type { ModeImport } from '@tirscore/shared';
 import { useRef, useState, type ReactNode } from 'react';
+import { api } from '../api/client.js';
 import { messageDErreur } from '../hooks/useChargement.js';
 import { BarreActions, MessageErreur } from './Formulaire.js';
 import { Carte } from './Page.js';
@@ -19,13 +20,16 @@ export interface Rapport {
 
 export function ImportExport<R extends Rapport>({
   sujet,
+  titre,
   exporter,
   importer,
   resume,
   onImporte,
 }: {
-  /** Ce qu'on échange, pour les libellés : « les disciplines », « les stands ». */
+  /** Sert au nom du fichier : `tirscore-<sujet>-2026-08-01.json`. Sans espace. */
   sujet: string;
+  /** Libellé affiché, quand le document couvre plus que son nom de fichier ne le dit. */
+  titre?: string;
   exporter: () => Promise<unknown>;
   importer: (document: unknown, mode: ModeImport, apercu: boolean) => Promise<R>;
   /** Rend le compte rendu propre à ce sujet. */
@@ -125,7 +129,7 @@ export function ImportExport<R extends Rapport>({
   }
 
   return (
-    <Carte titre={`Importer ${sujet}`}>
+    <Carte titre={`Importer ${titre ?? sujet}`}>
       <label className="champ">
         Fichier JSON
         <input
@@ -195,6 +199,28 @@ export function ImportExport<R extends Rapport>({
         </button>
       </BarreActions>
     </Carte>
+  );
+}
+
+/**
+ * Échange des tireurs et de leurs clubs — un seul document, puisqu'un tireur sans son club n'a
+ * pas de sens. Proposé depuis les deux écrans, qui agissent donc sur le même fichier.
+ */
+export function EchangeTireurs({ onImporte }: { onImporte: () => void }) {
+  return (
+    <ImportExport
+      sujet="tireurs"
+      titre="les tireurs et leurs clubs"
+      exporter={() => api.echange.exporterTireurs()}
+      importer={(document, mode, apercu) => api.echange.importerTireurs(document, mode, apercu)}
+      resume={(rapport) => (
+        <>
+          <ResumeBilan titre="Clubs" bilan={rapport.clubs} />
+          <ResumeBilan titre="Tireurs" bilan={rapport.tireurs} />
+        </>
+      )}
+      onImporte={onImporte}
+    />
   );
 }
 

@@ -1,12 +1,19 @@
-import { documentDisciplinesSchema, documentStandsSchema, importSchema } from '@tirscore/shared';
+import {
+  documentDisciplinesSchema,
+  documentStandsSchema,
+  documentTireursSchema,
+  importSchema,
+} from '@tirscore/shared';
 import type { FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { requeteInvalide } from '../services/erreurs.js';
 import {
   exporterDisciplines,
   exporterStands,
+  exporterTireurs,
   importerDisciplines,
   importerStands,
+  importerTireurs,
 } from '../services/import-export.js';
 
 /**
@@ -40,6 +47,19 @@ export async function routesImportExport(app: FastifyInstance): Promise<void> {
   app.post('/configuration/stands/import', async (requete) => {
     const { document, mode, apercu } = importSchema.parse(requete.body);
     return importerStands(db, lire(documentStandsSchema, document), mode, apercu);
+  });
+
+  // Un même document porte les clubs et les tireurs : un tireur sans son club n'a pas de sens.
+  app.get('/configuration/tireurs/export', async (_requete, reponse) => {
+    const document = exporterTireurs(db);
+    return reponse
+      .header('Content-Disposition', `attachment; filename="${nomFichier('tireurs')}"`)
+      .send(document);
+  });
+
+  app.post('/configuration/tireurs/import', async (requete) => {
+    const { document, mode, apercu } = importSchema.parse(requete.body);
+    return importerTireurs(db, lire(documentTireursSchema, document), mode, apercu);
   });
 }
 

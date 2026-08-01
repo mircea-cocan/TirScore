@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type Club } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import { EchangeTireurs } from '../composants/ImportExport.js';
 import { BarreActions, ChampTexte, MessageErreur } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
@@ -17,9 +18,13 @@ export function Clubs() {
       titre="Clubs"
       description="Le club d’appartenance des tireurs, y compris les invités des compétitions ouvertes."
       action={
-        <button type="button" onClick={() => setEdite('nouveau')}>
-          Nouveau club
-        </button>
+        <div className="colonne-actions">
+          {/* Même document que l'écran Tireurs : les clubs n'y voyagent pas seuls. */}
+          <EchangeTireurs onImporte={recharger} />
+          <button type="button" onClick={() => setEdite('nouveau')}>
+            Nouveau club
+          </button>
+        </div>
       }
     >
       <MessageErreur message={erreur} />

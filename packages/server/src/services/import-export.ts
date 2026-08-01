@@ -2,19 +2,23 @@ import type {
   BilanImport,
   DocumentDisciplines,
   DocumentStands,
+  DocumentTireurs,
   ModeImport,
   RapportImportDisciplines,
   RapportImportStands,
+  RapportImportTireurs,
 } from '@tirscore/shared';
 import { VERSION_DOCUMENT, bilanVide } from '@tirscore/shared';
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
+  club,
   discipline,
   disciplineTypeSerie,
   engagement,
   poste,
   stand,
+  tireur,
   typeSerie,
 } from '../db/schema.js';
 import { phasesParSerie } from './disciplines.js';
@@ -116,6 +120,15 @@ export function importerDisciplines(
     disciplines: bilanVide(),
   };
 
+  exigerClesUniques(
+    document.typesSerie.map((t) => t.nom),
+    'Types de série',
+  );
+  exigerClesUniques(
+    document.disciplines.map((d) => d.nom),
+    'Disciplines',
+  );
+
   // Une discipline ne peut référencer qu'un type de série connu — de la base ou du document.
   const connus = new Set([
     ...db
@@ -207,6 +220,11 @@ export function importerStands(
     engagementsSupprimes: 0,
   };
 
+  exigerClesUniques(
+    document.stands.map((s) => s.nom),
+    'Stands',
+  );
+
   db.transaction((tx) => {
     for (const entree of document.stands) {
       const existant = tx.select().from(stand).where(eq(stand.nom, entree.nom)).get();
@@ -288,4 +306,141 @@ function classer(bilan: BilanImport, nom: string, existe: boolean, mode: ModeImp
   if (!existe) bilan.crees.push(nom);
   else if (mode === 'remplacer') bilan.misAJour.push(nom);
   else bilan.ignores.push(nom);
+}
+
+/**
+ * Refuse un document qui se contredit lui-même.
+ * Sans ce garde-fou, deux entrées de même clé produiraient soit deux lignes jumelles, soit une
+ * violation d'unicité surgissant au milieu de l'écriture.
+ */
+function exigerClesUniques(cles: readonly string[], quoi: string): void {
+  const vues = new Set<string>();
+  const doublons = new Set<string>();
+  for (const cle of cles) {
+    if (vues.has(cle)) doublons.add(cle);
+    vues.add(cle);
+  }
+  if (doublons.size > 0) {
+    throw requeteInvalide(`${quoi} en double dans le document : ${[...doublons].join(', ')}`, {
+      doublons: [...doublons],
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tireurs et clubs
+// ---------------------------------------------------------------------------
+
+export function exporterTireurs(db: Db): DocumentTireurs {
+  const clubs = db.select().from(club).orderBy(asc(club.nom)).all();
+  const parId = new Map(clubs.map((c) => [c.id, c.nom]));
+
+  return {
+    format: 'tirscore.tireurs',
+    version: VERSION_DOCUMENT,
+    exporteLe: new Date().toISOString(),
+    clubs: clubs.map((c) => ({ nom: c.nom, affiliation: c.affiliation })),
+    tireurs: db
+      .select()
+      .from(tireur)
+      .orderBy(asc(tireur.nom), asc(tireur.prenom))
+      .all()
+      .map((t) => ({
+        licence: t.licence,
+        nom: t.nom,
+        prenom: t.prenom,
+        sexe: t.sexe,
+        dateNaissance: t.dateNaissance,
+        club: parId.get(t.clubId) ?? '',
+      })),
+  };
+}
+
+export function importerTireurs(
+  db: Db,
+  document: DocumentTireurs,
+  mode: ModeImport,
+  apercu: boolean,
+): RapportImportTireurs {
+  const rapport: RapportImportTireurs = {
+    apercu,
+    mode,
+    clubs: bilanVide(),
+    tireurs: bilanVide(),
+  };
+
+  exigerClesUniques(
+    document.clubs.map((c) => c.nom),
+    'Clubs',
+  );
+  exigerClesUniques(
+    document.tireurs.map((t) => t.licence),
+    'Licences',
+  );
+
+  // Un tireur ne peut être rattaché qu'à un club connu — de la base ou du document.
+  const connus = new Set([
+    ...db
+      .select({ nom: club.nom })
+      .from(club)
+      .all()
+      .map((c) => c.nom),
+    ...document.clubs.map((c) => c.nom),
+  ]);
+  const manquants = [...new Set(document.tireurs.map((t) => t.club).filter((n) => !connus.has(n)))];
+  if (manquants.length > 0) {
+    throw requeteInvalide(`Clubs absents du document et de la base : ${manquants.join(', ')}`, {
+      manquants,
+    });
+  }
+
+  db.transaction((tx) => {
+    for (const entree of document.clubs) {
+      const existant = tx.select().from(club).where(eq(club.nom, entree.nom)).get();
+      classer(rapport.clubs, entree.nom, existant !== undefined, mode);
+
+      if (apercu) continue;
+      if (!existant) tx.insert(club).values(entree).run();
+      else if (mode === 'remplacer') {
+        tx.update(club).set(entree).where(eq(club.id, existant.id)).run();
+      }
+    }
+
+    const parNom = apercu
+      ? new Map<string, number>()
+      : new Map(
+          tx
+            .select({ id: club.id, nom: club.nom })
+            .from(club)
+            .all()
+            .map((c) => [c.nom, c.id]),
+        );
+
+    for (const entree of document.tireurs) {
+      const existant = tx.select().from(tireur).where(eq(tireur.licence, entree.licence)).get();
+      classer(
+        rapport.tireurs,
+        `${entree.licence} — ${entree.nom} ${entree.prenom}`,
+        existant !== undefined,
+        mode,
+      );
+
+      if (apercu) continue;
+      const valeurs = {
+        licence: entree.licence,
+        nom: entree.nom,
+        prenom: entree.prenom,
+        sexe: entree.sexe,
+        dateNaissance: entree.dateNaissance,
+        clubId: parNom.get(entree.club)!,
+      };
+
+      if (!existant) tx.insert(tireur).values(valeurs).run();
+      else if (mode === 'remplacer') {
+        tx.update(tireur).set(valeurs).where(eq(tireur.id, existant.id)).run();
+      }
+    }
+  });
+
+  return rapport;
 }

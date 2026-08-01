@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { familleScoreSchema, scoringConfigSchema } from '../domain/config.js';
+import { familleScoreSchema, scoringConfigSchema, sexeSchema } from '../domain/config.js';
 import { phaseSchema } from './contracts.js';
 
 /**
@@ -72,6 +72,39 @@ export const documentStandsSchema = z.object({
 export type DocumentStands = z.infer<typeof documentStandsSchema>;
 
 // ---------------------------------------------------------------------------
+// Tireurs et clubs
+// ---------------------------------------------------------------------------
+
+export const clubDocumentSchema = z.object({
+  nom: z.string().min(1).max(120),
+  affiliation: z.string().max(40).nullable().default(null),
+});
+export type ClubDocument = z.infer<typeof clubDocumentSchema>;
+
+/**
+ * Un tireur est identifié par sa **licence**, pas par son nom : c'est l'identifiant métier posé
+ * par la conception, et deux homonymes sont parfaitement possibles dans un club.
+ */
+export const tireurDocumentSchema = z.object({
+  licence: z.string().min(1).max(30),
+  nom: z.string().min(1).max(80),
+  prenom: z.string().min(1).max(80),
+  sexe: sexeSchema,
+  dateNaissance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format YYYY-MM-DD'),
+  /** Nom du club de rattachement, qui doit exister ou figurer dans le document. */
+  club: z.string().min(1).max(120),
+});
+export type TireurDocument = z.infer<typeof tireurDocumentSchema>;
+
+export const documentTireursSchema = z.object({
+  format: z.literal('tirscore.tireurs'),
+  ...enTete,
+  clubs: z.array(clubDocumentSchema),
+  tireurs: z.array(tireurDocumentSchema),
+});
+export type DocumentTireurs = z.infer<typeof documentTireursSchema>;
+
+// ---------------------------------------------------------------------------
 // Import
 // ---------------------------------------------------------------------------
 
@@ -113,6 +146,14 @@ export interface RapportImportStands {
   /** Postes qui disparaîtraient, et engagements emportés avec eux. */
   postesSupprimes: number;
   engagementsSupprimes: number;
+}
+
+export interface RapportImportTireurs {
+  apercu: boolean;
+  mode: ModeImport;
+  clubs: BilanImport;
+  /** Les tireurs sont désignés par leur licence, suivie du nom pour la lisibilité. */
+  tireurs: BilanImport;
 }
 
 export const bilanVide = (): BilanImport => ({ crees: [], misAJour: [], ignores: [] });

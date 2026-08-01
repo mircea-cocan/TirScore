@@ -90,28 +90,37 @@ Deux choix à connaître :
 Deux documents s'exportent et se réimportent, depuis Configuration → Disciplines et
 Configuration → Stands :
 
-| Document | Contenu |
-|---|---|
-| `tirscore.disciplines` | Catalogue des types de série, disciplines et leurs phases |
-| `tirscore.stands` | Stands, distance et nombre de postes |
+| Document | Contenu | Écran |
+|---|---|---|
+| `tirscore.disciplines` | Catalogue des types de série, disciplines et leurs phases | Disciplines |
+| `tirscore.stands` | Stands, distance et nombre de postes | Stands & postes |
+| `tirscore.tireurs` | Clubs et tireurs | Tireurs, Clubs |
 
 Ils servent à préparer un catalogue sur un poste puis l'emporter sur le Pi, à partager des
-disciplines entre clubs qui organisent la même compétition, et de sauvegarde lisible du
-paramétrage à côté de la copie du fichier SQLite.
+disciplines entre clubs qui organisent la même compétition, à charger la liste des engagés d'un
+interclub, et de sauvegarde lisible du paramétrage à côté de la copie du fichier SQLite.
 
 Trois règles :
 
-- **Référence par nom, jamais par identifiant.** Les `id` d'une instance n'ont aucun sens dans une
-  autre ; un document se relit sur n'importe quelle base.
+- **Référence par clé métier, jamais par identifiant.** Les `id` d'une instance n'ont aucun sens
+  dans une autre. Un club, un stand, une discipline se reconnaissent à leur **nom** ; un tireur à
+  sa **licence** — deux homonymes sont possibles, deux licences non.
 - **Rien n'est supprimé.** Un import ajoute ou met à jour ; il ne retire jamais ce qui n'est pas
   dans le fichier. Effacer reste un geste explicite, avec son décompte.
 - **Aperçu avant écriture.** L'import annonce ce qu'il ferait — créés, mis à jour, inchangés — et
   n'écrit qu'après confirmation, comme la suppression annonce sa cascade.
 
-Le mode `remplacer` met à jour les entrées de même nom. Attention : **modifier le barème d'un type
+Un document qui se contredit lui-même — deux fois la même licence, deux stands homonymes — est
+refusé avant toute écriture, plutôt que de produire des jumeaux ou d'échouer à mi-parcours.
+
+Le mode `remplacer` met à jour les entrées existantes. Attention : **modifier le barème d'un type
 de série change les scores déjà enregistrés**, puisqu'ils se recalculent depuis les coups. De même,
 réimporter un stand avec moins de postes supprime les engagements qui les occupaient — l'aperçu
 compte précisément ce qui serait emporté.
+
+Les clubs et les tireurs voyagent dans **le même document** : un tireur sans son club de
+rattachement n'a pas de sens. L'échange est donc proposé depuis les deux écrans, qui agissent sur
+le même fichier.
 
 ### Deux classements, deux moments
 
