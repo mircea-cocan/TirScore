@@ -1,4 +1,9 @@
-import { pointsMaximum, type DisciplineComplete, type TypeSerie } from '@tirscore/shared';
+import {
+  pointsMaximum,
+  type DisciplineComplete,
+  type PhaseCreation,
+  type TypeSerie,
+} from '@tirscore/shared';
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
@@ -79,6 +84,98 @@ export function Disciplines() {
   );
 }
 
+/** Reconstitue les tranches à partir des phases portées série par série. */
+function phasesExistantes(discipline: DisciplineComplete | null): PhaseCreation[] {
+  if (!discipline) return [];
+  const tranches: PhaseCreation[] = [];
+
+  for (const { phase } of discipline.typesSerie) {
+    if (!phase) continue;
+    const derniere = tranches.at(-1);
+    if (derniere && derniere.nom === phase.nom) derniere.nbSeries += 1;
+    else tranches.push({ nom: phase.nom, nbSeries: 1 });
+  }
+  return tranches;
+}
+
+/**
+ * Découpage en phases, exprimé en tranches consécutives (§9).
+ * Cette forme rend impossible un chevauchement ou un trou, qu'une phase déclarée série par série
+ * autoriserait.
+ */
+function EditeurPhases({
+  phases,
+  onChange,
+  nbSeries,
+  couvert,
+}: {
+  phases: PhaseCreation[];
+  onChange: (phases: PhaseCreation[]) => void;
+  nbSeries: number;
+  couvert: number;
+}) {
+  function modifier(index: number, champs: Partial<PhaseCreation>) {
+    onChange(phases.map((phase, i) => (i === index ? { ...phase, ...champs } : phase)));
+  }
+
+  return (
+    <div className="champ">
+      Phases
+      <span className="aide">
+        Regroupement de séries consécutives — « précision » puis « vitesse ». Donne des sous-totaux
+        à la saisie et au classement du match. Laisser vide pour ne pas découper.
+      </span>
+      <ol className="enchainement">
+        {phases.map((phase, index) => (
+          <li key={index}>
+            <span className="rang">{index + 1}</span>
+            <input
+              type="text"
+              value={phase.nom}
+              placeholder="Nom de la phase"
+              onChange={(e) => modifier(index, { nom: e.target.value })}
+            />
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={phase.nbSeries}
+              onChange={(e) => modifier(index, { nbSeries: Math.max(1, Number(e.target.value)) })}
+            />
+            <span className="secondaire">séries</span>
+            <button
+              type="button"
+              className="retirer"
+              onClick={() => onChange(phases.filter((_, i) => i !== index))}
+              aria-label={`Retirer la phase ${index + 1}`}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="repetition">
+        <button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...phases,
+              { nom: `Phase ${phases.length + 1}`, nbSeries: Math.max(1, nbSeries - couvert) },
+            ])
+          }
+        >
+          Ajouter une phase
+        </button>
+        {phases.length > 0 && (
+          <span className={couvert === nbSeries ? 'secondaire' : 'message-erreur'}>
+            {couvert} série{couvert > 1 ? 's' : ''} couverte{couvert > 1 ? 's' : ''} sur {nbSeries}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ResumeDiscipline({ discipline }: { discipline: DisciplineComplete }) {
   const total = discipline.typesSerie.reduce(
     (somme, { typeSerie }) =>
@@ -93,10 +190,11 @@ function ResumeDiscipline({ discipline }: { discipline: DisciplineComplete }) {
   return (
     <>
       <ol className="enchainement">
-        {discipline.typesSerie.map(({ ordre, typeSerie }) => (
+        {discipline.typesSerie.map(({ ordre, typeSerie, phase }) => (
           <li key={ordre}>
             <span className="rang">{ordre}</span> {typeSerie.nom}
             <span className="secondaire"> · {typeSerie.nbCoups} coups</span>
+            {phase && <span className="etiquette-phase">{phase.nom}</span>}
           </li>
         ))}
       </ol>
@@ -123,9 +221,13 @@ function FormulaireDiscipline({
   const [selection, setSelection] = useState<number[]>(
     discipline?.typesSerie.map((t) => t.typeSerie.id) ?? [],
   );
+  const [phases, setPhases] = useState<PhaseCreation[]>(() => phasesExistantes(discipline));
   const [repetitions, setRepetitions] = useState(1);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+
+  const couvert = phases.reduce((somme, p) => somme + p.nbSeries, 0);
+  const decoupageValide = phases.length === 0 || couvert === selection.length;
 
   async function enregistrer(evenement: FormEvent) {
     evenement.preventDefault();
@@ -133,10 +235,20 @@ function FormulaireDiscipline({
       setErreur('Une discipline enchaîne au moins un type de série.');
       return;
     }
+    if (!decoupageValide) {
+      setErreur(
+        `Les phases couvrent ${couvert} série(s) pour un enchaînement qui en compte ${selection.length}.`,
+      );
+      return;
+    }
     setEnCours(true);
     setErreur(null);
     try {
-      const payload = { nom, typesSerieIds: selection };
+      const payload = {
+        nom,
+        typesSerieIds: selection,
+        ...(phases.length > 0 ? { phases } : {}),
+      };
       if (discipline) await api.disciplines.modifier(discipline.id, payload);
       else await api.disciplines.creer(payload);
       onTermine();
@@ -206,10 +318,17 @@ function FormulaireDiscipline({
           })}
         </ol>
 
+        <EditeurPhases
+          phases={phases}
+          onChange={setPhases}
+          nbSeries={selection.length}
+          couvert={couvert}
+        />
+
         {discipline && (
           <p className="avertissement">
-            Modifier l’enchaînement ne touche pas aux engagements déjà créés : ils gardent la
-            structure générée à leur création.
+            Modifier l’enchaînement ou le découpage ne touche pas aux engagements déjà créés : ils
+            gardent la structure générée à leur création.
           </p>
         )}
 

@@ -13,6 +13,7 @@ import type {
   EngagementModification,
   MatchCreation,
   MatchModification,
+  PhaseCalculee,
   SerieCalculee,
   Sexe,
   SoumissionSerie,
@@ -154,6 +155,8 @@ export interface LigneTableauDeBord {
   clubNom: string;
   disciplineNom: string;
   series: Array<{ ordre: number; nom: string; total: number; complete: boolean; entame: boolean }>;
+  /** Sous-totaux par phase (§9) ; vide si la discipline ne découpe pas ses séries. */
+  phases: PhaseCalculee[];
   total: number;
   nbDix: number;
   nbMouches: number;
@@ -216,6 +219,7 @@ export interface EngagementDetail {
   complete: boolean;
   departConfig: DepartConfig;
   series: SerieCalculee[];
+  phases: PhaseCalculee[];
   /** Types de série de la discipline : portent le `scoringConfig` dont dérive le clavier. */
   typesSerie: TypeSerie[];
 }

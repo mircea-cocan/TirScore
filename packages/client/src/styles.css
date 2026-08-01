@@ -286,6 +286,73 @@ button.fantome {
   align-items: flex-start;
 }
 
+/* Phases : regroupement de séries consécutives (§9) */
+.etiquette-phase {
+  padding: 2px 8px;
+  border: 1px solid var(--trait);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: var(--texte-secondaire);
+  white-space: nowrap;
+}
+
+.phases {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phase-tete {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.phase-nom {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texte-secondaire);
+}
+
+.phase-total {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.phase-total.partiel {
+  color: var(--accent);
+}
+
+/* La colonne de sous-total se distingue des colonnes de série sans crier. */
+.resultats .colonne-phase {
+  background: color-mix(in srgb, var(--fond-actif) 55%, transparent);
+  font-weight: 600;
+}
+
+.enchainement input[type='text'] {
+  flex: 1;
+  min-width: 120px;
+  min-height: 36px;
+  padding: 0 8px;
+  background: var(--fond);
+  color: var(--texte);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+
+.enchainement input[type='number'] {
+  width: 72px;
+  min-height: 36px;
+  padding: 0 8px;
+  background: var(--fond);
+  color: var(--texte);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+
 .onglet {
   flex: 1 1 auto;
   min-width: 90px;

@@ -23,8 +23,9 @@ import {
   tireur,
   typeSerie,
 } from '../db/schema.js';
+import type { PhaseCreation } from '@tirscore/shared';
 import { exigerExistence, modifier, supprimer } from '../services/crud.js';
-import { chargerDiscipline } from '../services/disciplines.js';
+import { chargerDiscipline, phasesParSerie } from '../services/disciplines.js';
 import { impactSuppression } from '../services/impact-suppression.js';
 
 /**
@@ -250,25 +251,34 @@ export async function routesReferentiel(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/disciplines', async (requete, reponse) => {
-    const { nom, typesSerieIds } = disciplineCreationSchema.parse(requete.body);
+    const { nom, typesSerieIds, phases } = disciplineCreationSchema.parse(requete.body);
 
     const cree = db.transaction((tx) => {
       const ligne = tx.insert(discipline).values({ nom }).returning().get();
-      // L'ordre de l'enchaînement est celui du tableau reçu.
       tx.insert(disciplineTypeSerie)
-        .values(
-          typesSerieIds.map((typeSerieId, index) => ({
-            disciplineId: ligne.id,
-            typeSerieId,
-            ordre: index + 1,
-          })),
-        )
+        .values(enchainement(ligne.id, typesSerieIds, phases))
         .run();
       return ligne;
     });
 
     return reponse.status(201).send(chargerDiscipline(db, cree.id));
   });
+
+  /** L'ordre de l'enchaînement est celui du tableau reçu ; les phases en découpent les tranches. */
+  function enchainement(
+    disciplineId: number,
+    typesSerieIds: readonly number[],
+    phases: PhaseCreation[] | undefined,
+  ) {
+    const decoupage = phasesParSerie(typesSerieIds.length, phases);
+    return typesSerieIds.map((typeSerieId, index) => ({
+      disciplineId,
+      typeSerieId,
+      ordre: index + 1,
+      phaseNom: decoupage[index]?.nom ?? null,
+      phaseOrdre: decoupage[index]?.ordre ?? null,
+    }));
+  }
 
   /**
    * Modifie une discipline. Fournir `typesSerieIds` remplace tout l'enchaînement.
@@ -277,7 +287,7 @@ export async function routesReferentiel(app: FastifyInstance): Promise<void> {
    */
   app.patch('/disciplines/:id', async (requete) => {
     const { id } = idParamSchema.parse(requete.params);
-    const { nom, typesSerieIds } = disciplineModificationSchema.parse(requete.body);
+    const { nom, typesSerieIds, phases } = disciplineModificationSchema.parse(requete.body);
     exigerExistence(db, discipline, id, 'Discipline');
 
     db.transaction((tx) => {
@@ -287,13 +297,7 @@ export async function routesReferentiel(app: FastifyInstance): Promise<void> {
       if (typesSerieIds !== undefined) {
         tx.delete(disciplineTypeSerie).where(eq(disciplineTypeSerie.disciplineId, id)).run();
         tx.insert(disciplineTypeSerie)
-          .values(
-            typesSerieIds.map((typeSerieId, index) => ({
-              disciplineId: id,
-              typeSerieId,
-              ordre: index + 1,
-            })),
-          )
+          .values(enchainement(id, typesSerieIds, phases))
           .run();
       }
     });

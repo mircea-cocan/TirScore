@@ -62,9 +62,22 @@ export interface Discipline {
   nom: string;
 }
 
+/**
+ * Phase : regroupement de séries **consécutives** au sein d'une discipline (§9).
+ *
+ * Elle sert au confort de lecture — « précision » puis « vitesse » au 25 m — et donne des
+ * sous-totaux à la saisie comme au classement du match. Une phase ne porte aujourd'hui qu'un nom
+ * et un rang ; le jour où elle devra porter un temps global pour le hit factor, il faudra la
+ * matérialiser en entité à part entière.
+ */
+export interface Phase {
+  nom: string;
+  ordre: number;
+}
+
 /** Une discipline enchaîne des types de série, dans un ordre déterminé. */
 export interface DisciplineComplete extends Discipline {
-  typesSerie: Array<{ ordre: number; typeSerie: TypeSerie }>;
+  typesSerie: Array<{ ordre: number; typeSerie: TypeSerie; phase: Phase | null }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +129,11 @@ export interface SerieSaisie {
   typeSerie: TypeSerie;
   /** Renseigné pour la famille `hit_factor` (§5.3, §9). */
   temps: number | null;
+  /**
+   * Phase à laquelle appartient la série — instantané pris à la génération de la structure.
+   * Modifier le découpage de la discipline ne rejoue donc pas les engagements déjà créés.
+   */
+  phase: Phase | null;
   coups: CoupSaisi[];
 }
 
@@ -147,12 +165,27 @@ export interface SerieCalculee {
   nbMouches: number;
   /** Vrai quand tous les emplacements de coups sont renseignés. */
   complete: boolean;
+  phase: Phase | null;
   coups: CoupCalcule[];
+}
+
+/** Sous-total d'une phase : somme de ses séries, dans l'unité de la famille de score. */
+export interface PhaseCalculee extends Phase {
+  total: number;
+  /** Ordres des séries qui la composent, dans l'ordre de tir. */
+  ordresSeries: number[];
+  nbDix: number;
+  nbMouches: number;
+  nbSeries: number;
+  nbSeriesCompletes: number;
+  complete: boolean;
 }
 
 export interface ResultatEngagement {
   total: number;
   series: SerieCalculee[];
+  /** Vide quand la discipline ne découpe pas ses séries en phases. */
+  phases: PhaseCalculee[];
   departConfig: DepartConfig;
   complete: boolean;
 }

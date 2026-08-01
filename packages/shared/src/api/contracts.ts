@@ -93,19 +93,64 @@ export const typeSerieModificationSchema = z.object({
 });
 export type TypeSerieModification = z.infer<typeof typeSerieModificationSchema>;
 
-export const disciplineCreationSchema = z.object({
+/**
+ * Découpage en phases (§9), exprimé en **tranches consécutives** de l'enchaînement :
+ * `[{ nom: 'Précision', nbSeries: 3 }, { nom: 'Vitesse', nbSeries: 3 }]`.
+ *
+ * Cette forme garantit par construction que les phases sont contiguës et ne se chevauchent pas —
+ * ce qu'une phase déclarée série par série ne garantirait pas.
+ */
+export const phaseSchema = z.object({
+  nom: z.string().min(1).max(60),
+  nbSeries: z.number().int().positive().max(100),
+});
+export type PhaseCreation = z.infer<typeof phaseSchema>;
+
+const disciplineChamps = {
   nom: z.string().min(1).max(120),
   /** Enchaînement ordonné des types de série ; l'ordre est celui du tableau. */
   typesSerieIds: z.array(z.number().int().positive()).min(1),
-});
+  /** Absent ou vide ⇒ discipline non découpée. Sinon, doit couvrir exactement l'enchaînement. */
+  phases: z.array(phaseSchema).optional(),
+};
+
+/** Les phases, si elles existent, couvrent l'enchaînement en entier — ni trou ni débordement. */
+function phasesCouvrentLEnchainement(valeur: {
+  typesSerieIds: number[];
+  phases?: PhaseCreation[];
+}): boolean {
+  if (!valeur.phases || valeur.phases.length === 0) return true;
+  const couvert = valeur.phases.reduce((somme, phase) => somme + phase.nbSeries, 0);
+  return couvert === valeur.typesSerieIds.length;
+}
+
+const messagePhases = {
+  message: 'Les phases doivent couvrir exactement les séries de la discipline',
+  path: ['phases'],
+};
+
+export const disciplineCreationSchema = z
+  .object(disciplineChamps)
+  .refine(phasesCouvrentLEnchainement, messagePhases);
 export type DisciplineCreation = z.infer<typeof disciplineCreationSchema>;
 
 /**
- * Fournir `typesSerieIds` remplace intégralement l'enchaînement.
+ * Fournir `typesSerieIds` remplace intégralement l'enchaînement, phases comprises.
  * Les engagements déjà créés gardent la structure générée à leur création : rejouer la structure
  * d'un engagement en cours de match n'aurait pas de sens.
  */
-export const disciplineModificationSchema = disciplineCreationSchema.partial();
+export const disciplineModificationSchema = z
+  .object({
+    nom: disciplineChamps.nom.optional(),
+    typesSerieIds: disciplineChamps.typesSerieIds.optional(),
+    phases: disciplineChamps.phases,
+  })
+  .refine(
+    (valeur) =>
+      valeur.typesSerieIds === undefined ||
+      phasesCouvrentLEnchainement({ typesSerieIds: valeur.typesSerieIds, phases: valeur.phases }),
+    messagePhases,
+  );
 export type DisciplineModification = z.infer<typeof disciplineModificationSchema>;
 
 // ---------------------------------------------------------------------------

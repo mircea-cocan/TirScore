@@ -116,18 +116,22 @@ export function semer(db: Db): void {
   const typeTar = parNom.get('TAR — 13 coups dont 10 retenus')!;
 
   // --- Disciplines -------------------------------------------------------
+  // Découpée en deux phases de trois séries : c'est le cas de figure du §9 — « précision » puis
+  // « vitesse » — et ce qui donne des sous-totaux à la saisie comme au classement du match.
   const issf10m = db.insert(discipline).values({ nom: 'ISSF 10 m — 60 coups' }).returning().get();
   db.insert(disciplineTypeSerie)
     .values(
-      // Six séries de dix, enchaînées dans l'ordre.
       Array.from({ length: 6 }, (_, i) => ({
         disciplineId: issf10m.id,
         typeSerieId: typeIssf.id,
         ordre: i + 1,
+        phaseNom: i < 3 ? 'Première mi-temps' : 'Seconde mi-temps',
+        phaseOrdre: i < 3 ? 1 : 2,
       })),
     )
     .run();
 
+  // Volontairement sans phases : le reste de l'application doit s'en accommoder.
   const tar830 = db.insert(discipline).values({ nom: 'TAR 830' }).returning().get();
   db.insert(disciplineTypeSerie)
     .values([{ disciplineId: tar830.id, typeSerieId: typeTar.id, ordre: 1 }])

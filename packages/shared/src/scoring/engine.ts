@@ -3,6 +3,7 @@ import { CRITERES_DEPARTAGE_DEFAUT } from '../domain/config.js';
 import type {
   CoupCalcule,
   DisciplineComplete,
+  PhaseCalculee,
   ResultatEngagement,
   SerieCalculee,
   SerieSaisie,
@@ -33,10 +34,11 @@ import { strategiePour } from './strategies.js';
  */
 export function genererStructure(discipline: DisciplineComplete): SerieSaisie[] {
   const enchainement = [...discipline.typesSerie].sort((a, b) => a.ordre - b.ordre);
-  return enchainement.map(({ ordre, typeSerie }) => ({
+  return enchainement.map(({ ordre, typeSerie, phase }) => ({
     ordre,
     typeSerie,
     temps: null,
+    phase,
     coups: Array.from({ length: typeSerie.nbCoups }, (_, i) => ({ ordre: i + 1, valeur: null })),
   }));
 }
@@ -96,8 +98,43 @@ export function calculerSerie(serie: SerieSaisie): SerieCalculee {
     nbDix: retenus.filter((c) => c.estDix).length,
     nbMouches: retenus.filter((c) => c.estMouche).length,
     complete: coups.length === typeSerie.nbCoups && coups.every((c) => c.valeur !== null),
+    phase: serie.phase,
     coups,
   };
+}
+
+/**
+ * Sous-totaux par phase (§9).
+ *
+ * L'agrégation suit la famille de score, comme celle du match : sommer des hit factors n'a pas le
+ * même sens que sommer des anneaux. Une discipline sans phases renvoie une liste vide.
+ */
+export function phasesDe(series: readonly SerieCalculee[]): PhaseCalculee[] {
+  const parPhase = new Map<number, SerieCalculee[]>();
+
+  for (const serie of series) {
+    if (!serie.phase) continue;
+    const liste = parPhase.get(serie.phase.ordre);
+    if (liste) liste.push(serie);
+    else parPhase.set(serie.phase.ordre, [serie]);
+  }
+
+  return [...parPhase.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([ordre, seriesDeLaPhase]) => {
+      const strategie = strategiePour(seriesDeLaPhase[0]!.famille);
+      return {
+        nom: seriesDeLaPhase[0]!.phase!.nom,
+        ordre,
+        total: strategie.totalEngagement(seriesDeLaPhase),
+        ordresSeries: seriesDeLaPhase.map((s) => s.ordre),
+        nbDix: seriesDeLaPhase.reduce((n, s) => n + s.nbDix, 0),
+        nbMouches: seriesDeLaPhase.reduce((n, s) => n + s.nbMouches, 0),
+        nbSeries: seriesDeLaPhase.length,
+        nbSeriesCompletes: seriesDeLaPhase.filter((s) => s.complete).length,
+        complete: seriesDeLaPhase.every((s) => s.complete),
+      };
+    });
 }
 
 /** Calcule un engagement complet : séries, total et valeurs de départage. */
@@ -113,7 +150,13 @@ export function calculerEngagement(series: readonly SerieSaisie[]): ResultatEnga
   const total = strategie.totalEngagement(calculees);
   const complete = calculees.length > 0 && calculees.every((s) => s.complete);
 
-  return { total, series: calculees, departConfig: departageDe(calculees), complete };
+  return {
+    total,
+    series: calculees,
+    phases: phasesDe(calculees),
+    departConfig: departageDe(calculees),
+    complete,
+  };
 }
 
 /** Anomalies empêchant un calcul fiable (temps manquant en hit factor, structure vide…). */

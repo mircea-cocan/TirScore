@@ -19,7 +19,7 @@ import {
   tireur,
   typeSerie,
 } from '../db/schema.js';
-import { chargerDiscipline, versTypeSerieDomaine } from './disciplines.js';
+import { chargerDiscipline, versPhase, versTypeSerieDomaine } from './disciplines.js';
 import { conflit, introuvable, requeteInvalide } from './erreurs.js';
 
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -93,6 +93,9 @@ function ecrireStructure(
         typeSerieId: serieGeneree.typeSerie.id,
         ordre: serieGeneree.ordre,
         temps: null,
+        // Instantané : redécouper la discipline ne rejouera pas cet engagement.
+        phaseNom: serieGeneree.phase?.nom ?? null,
+        phaseOrdre: serieGeneree.phase?.ordre ?? null,
       })
       .returning({ id: serie.id })
       .get();
@@ -220,6 +223,7 @@ export function chargerSeriesSaisies(db: Lecteur, engagementId: number): SerieSa
       ordre: ligne.serie.ordre,
       typeSerie: versTypeSerieDomaine(ligne.typeSerie),
       temps: ligne.serie.temps,
+      phase: versPhase(ligne.serie.phaseNom, ligne.serie.phaseOrdre),
       coups,
     };
   });

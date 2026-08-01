@@ -1,4 +1,4 @@
-import type { SerieSaisie, SourceMatchActif } from '@tirscore/shared';
+import type { PhaseCalculee, SerieSaisie, SourceMatchActif } from '@tirscore/shared';
 import { calculerEngagement, matchsActifsParStand } from '@tirscore/shared';
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
@@ -15,7 +15,7 @@ import {
   tireur,
   typeSerie,
 } from '../db/schema.js';
-import { versTypeSerieDomaine } from './disciplines.js';
+import { versPhase, versTypeSerieDomaine } from './disciplines.js';
 import { introuvable } from './erreurs.js';
 
 /**
@@ -46,6 +46,8 @@ export interface LigneTableauDeBord {
   disciplineNom: string;
   /** Un élément par série de la discipline, dans l'ordre de tir. */
   series: Array<{ ordre: number; nom: string; total: number; complete: boolean; entame: boolean }>;
+  /** Sous-totaux par phase (§9) ; vide quand la discipline ne découpe pas ses séries. */
+  phases: PhaseCalculee[];
   total: number;
   nbDix: number;
   nbMouches: number;
@@ -212,6 +214,7 @@ function seriesDuMatch(db: Db, matchId: number): Map<number, SerieSaisie[]> {
       ordre: ligne.serie.ordre,
       typeSerie: versTypeSerieDomaine(ligne.typeSerie),
       temps: ligne.serie.temps,
+      phase: versPhase(ligne.serie.phaseNom, ligne.serie.phaseOrdre),
       coups: coupsParSerie.get(ligne.serie.id) ?? [],
     };
     const liste = parEngagement.get(ligne.engagementId);
@@ -266,6 +269,7 @@ function lignesDuMatch(db: Db, matchId: number): LigneTableauDeBord[] {
         // Une série entamée mais non terminée s'affiche comme total partiel, pas comme trou.
         entame: s.coups.some((c) => c.valeur !== null),
       })),
+      phases: resultat.phases,
       total: resultat.total,
       nbDix: resultat.departConfig.nbDix,
       nbMouches: resultat.departConfig.nbMouches,

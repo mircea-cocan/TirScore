@@ -5,7 +5,7 @@ import {
   precisionAnneaux,
   precisionDecimale,
 } from '../catalogue/types-serie-standards.js';
-import type { DisciplineComplete, SerieSaisie, TypeSerie } from '../domain/types.js';
+import type { DisciplineComplete, Phase, SerieSaisie, TypeSerie } from '../domain/types.js';
 import {
   anomaliesEngagement,
   calculerEngagement,
@@ -32,14 +32,22 @@ function typeSerie(partiel: Partial<TypeSerie> & Pick<TypeSerie, 'scoringConfig'
 function serie(
   ts: TypeSerie,
   valeurs: readonly (number | null)[],
-  options?: { ordre?: number; temps?: number | null },
+  options?: { ordre?: number; temps?: number | null; phase?: Phase | null },
 ): SerieSaisie {
   return {
     ordre: options?.ordre ?? 1,
     typeSerie: ts,
     temps: options?.temps ?? null,
+    phase: options?.phase ?? null,
     coups: valeurs.map((valeur, i) => ({ ordre: i + 1, valeur })),
   };
+}
+
+/** Dix anneaux dont la somme fait `total` : évite d'écrire les coups à la main. */
+function coupsPour(total: number): number[] {
+  const base = Math.floor(total / 10);
+  const reste = total - base * 10;
+  return Array.from({ length: 10 }, (_, i) => Math.min(10, base + (i < reste ? 1 : 0)));
 }
 
 describe('génération de la structure (§5.1)', () => {
@@ -56,8 +64,8 @@ describe('génération de la structure (§5.1)', () => {
       nom: 'ISSF 25 m',
       // Volontairement dans le désordre : le moteur remet dans l'ordre de l'enchaînement.
       typesSerie: [
-        { ordre: 2, typeSerie: vitesse },
-        { ordre: 1, typeSerie: precision },
+        { ordre: 2, typeSerie: vitesse, phase: null },
+        { ordre: 1, typeSerie: precision, phase: null },
       ],
     };
 
@@ -275,6 +283,101 @@ describe('départage (§5.2)', () => {
       totauxSeries: [92, 91],
       derniereSerie: 91,
     });
+  });
+});
+
+describe('phases — sous-totaux par groupe de séries (§9)', () => {
+  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilDix: 10 }) });
+  const precision: Phase = { nom: 'Précision', ordre: 1 };
+  const vitesse: Phase = { nom: 'Vitesse', ordre: 2 };
+
+  /** Feuille ISSF 25 m : trois séries de précision, puis trois de vitesse. */
+  function feuille25m(totaux: readonly number[]) {
+    return totaux.map((total, i) =>
+      serie(ts, coupsPour(total), {
+        ordre: i + 1,
+        phase: i < 3 ? precision : vitesse,
+      }),
+    );
+  }
+
+  it('regroupe les séries consécutives et somme chaque phase', () => {
+    const resultat = calculerEngagement(feuille25m([96, 94, 95, 92, 97, 93]));
+
+    expect(resultat.phases.map((p) => [p.nom, p.total])).toEqual([
+      ['Précision', 285],
+      ['Vitesse', 282],
+    ]);
+    // Le total du match reste la somme de toutes les séries.
+    expect(resultat.total).toBe(567);
+  });
+
+  it('expose les séries de chaque phase et leur avancement', () => {
+    const resultat = calculerEngagement([
+      serie(ts, coupsPour(96), { ordre: 1, phase: precision }),
+      serie(ts, coupsPour(94), { ordre: 2, phase: precision }),
+      serie(
+        ts,
+        Array.from({ length: 10 }, () => null),
+        { ordre: 3, phase: precision },
+      ),
+      serie(ts, coupsPour(92), { ordre: 4, phase: vitesse }),
+    ]);
+
+    const [premiere, seconde] = resultat.phases;
+    expect(premiere!.ordresSeries).toEqual([1, 2, 3]);
+    expect(premiere!.nbSeriesCompletes).toBe(2);
+    expect(premiere!.complete).toBe(false);
+    expect(premiere!.total).toBe(190);
+    expect(seconde!.complete).toBe(true);
+  });
+
+  it('compte les 10 par phase, pas seulement sur le match', () => {
+    const resultat = calculerEngagement([
+      serie(ts, [10, 10, 10, 9, 9, 9, 9, 9, 9, 9], { ordre: 1, phase: precision }),
+      serie(ts, [10, 9, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 2, phase: vitesse }),
+    ]);
+
+    expect(resultat.phases.map((p) => p.nbDix)).toEqual([3, 1]);
+    expect(resultat.departConfig.nbDix).toBe(4);
+  });
+
+  it('agrège selon la famille : les hit factors ne se somment pas comme des anneaux', () => {
+    const tsv = typeSerie({
+      familleScore: 'hit_factor',
+      nbCoups: 12,
+      scoringConfig: hitFactorZones(),
+    });
+    const douzeA = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]; // 60 points
+
+    const resultat = calculerEngagement([
+      serie(tsv, douzeA, { ordre: 1, temps: 10, phase: precision }),
+      serie(tsv, douzeA, { ordre: 2, temps: 20, phase: vitesse }),
+    ]);
+
+    expect(resultat.phases.map((p) => p.total)).toEqual([6, 3]);
+  });
+
+  it('ne rend aucune phase quand la discipline n’en découpe pas', () => {
+    const resultat = calculerEngagement([serie(ts, coupsPour(95), { ordre: 1 })]);
+
+    expect(resultat.phases).toEqual([]);
+  });
+
+  it('génère la structure en portant la phase de chaque série', () => {
+    const discipline: DisciplineComplete = {
+      id: 1,
+      nom: 'ISSF 25 m',
+      typesSerie: [
+        { ordre: 1, typeSerie: ts, phase: precision },
+        { ordre: 2, typeSerie: ts, phase: precision },
+        { ordre: 3, typeSerie: ts, phase: vitesse },
+      ],
+    };
+
+    const series = genererStructure(discipline);
+
+    expect(series.map((s) => s.phase?.nom)).toEqual(['Précision', 'Précision', 'Vitesse']);
   });
 });
 

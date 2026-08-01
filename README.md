@@ -66,6 +66,25 @@ La règle est une fonction pure de
 [`match-actif.ts`](packages/shared/src/domain/match-actif.ts), testable sans base. Seule l'épingle
 est stockée (`match.epingle`), et elle aussi est exclusive par stand via un index unique partiel.
 
+### Phases : sous-totaux par groupe de séries
+
+Une discipline peut découper son enchaînement en **phases** — des groupes de séries consécutives,
+« précision » puis « vitesse ». Elles donnent des sous-totaux à la saisie et dans le classement du
+match. Une discipline sans phases fonctionne exactement comme avant.
+
+Le découpage se déclare en **tranches** : `[{ nom: 'Précision', nbSeries: 3 }, { nom: 'Vitesse',
+nbSeries: 3 }]`. Cette forme garantit par construction que les phases sont contiguës et couvrent
+l'enchaînement en entier — ce qu'une phase déclarée série par série ne garantirait pas.
+
+Deux choix à connaître :
+
+- **Pas de table `phase`.** Une phase ne porte qu'un nom et un rang, et s'écrit toujours d'un bloc
+  avec sa discipline : deux colonnes suffisent. Le jour où elle devra porter un temps global pour
+  le hit factor (l'autre moitié du point §9), la matérialiser vaudra le coup.
+- **Instantané à la création de l'engagement.** La série stocke sa phase au moment où la structure
+  est générée. Redécouper une discipline ne rejoue donc pas les matchs déjà tirés — ils l'ont été
+  avec ces phases-là.
+
 ### Deux classements, deux moments
 
 Celui du tableau de bord porte sur un match qui se tire et se rafraîchit toutes les 5 secondes ;
@@ -197,8 +216,10 @@ Repris du §9 du document technique, à trancher au fil du développement :
 - **Tranches d'âge FFTir** : la table de
   [`categories.ts`](packages/shared/src/domain/categories.ts) est un point de départ **à vérifier**
   contre le règlement en vigueur.
-- **Temps du hit factor** : porté par la série. Si une « phase » doit porter un temps global, il
-  faudra introduire un regroupement de séries.
-- **Barèmes détaillés** : à préciser type de série par type de série dans `scoringConfig`.
-- **Sous-totaux par phase**, **classements par équipe**, **agrégation par discipline** : non prévus,
-  le modèle reste compatible avec un ajout ultérieur.
+- **Temps du hit factor** : toujours porté par la série. Les phases existent désormais ; leur faire
+  porter un temps global demanderait de les matérialiser en entité, avec sa propre colonne `temps`.
+- **Barèmes détaillés** : à préciser type de série par type de série dans `scoringConfig`. En
+  particulier, compter les mouches suppose un domaine de valeurs qui distingue l'anneau intérieur —
+  impossible avec des anneaux entiers de 0 à 10.
+- **Classements par équipe**, **agrégation par discipline** : non prévus, le modèle reste
+  compatible avec un ajout ultérieur.

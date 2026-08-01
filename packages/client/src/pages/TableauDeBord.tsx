@@ -154,6 +154,7 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
         );
 
   const nbSeries = Math.max(0, ...stand.lignes.map((l) => l.nbSeries));
+  const phases = phasesAffichees(stand.lignes);
 
   return (
     <Carte>
@@ -200,6 +201,12 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
                     S{i + 1}
                   </th>
                 ))}
+                {/* Sous-totaux par phase (§9) : « précision » puis « vitesse », par exemple. */}
+                {phases.map((phase) => (
+                  <th key={phase.ordre} className="num colonne-phase">
+                    {phase.nom}
+                  </th>
+                ))}
                 <th className="num">Total</th>
                 <th className="num">10</th>
                 <th className="num">Mouches</th>
@@ -207,7 +214,12 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
             </thead>
             <tbody>
               {lignes.map((ligne) => (
-                <LigneTireur key={ligne.engagementId} ligne={ligne} nbSeries={nbSeries} />
+                <LigneTireur
+                  key={ligne.engagementId}
+                  ligne={ligne}
+                  nbSeries={nbSeries}
+                  phases={phases}
+                />
               ))}
             </tbody>
           </table>
@@ -217,7 +229,32 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
   );
 }
 
-function LigneTireur({ ligne, nbSeries }: { ligne: LigneTableauDeBord; nbSeries: number }) {
+/**
+ * Colonnes de phase du tableau : l'union des phases présentes, dans l'ordre de tir.
+ * Un match peut proposer plusieurs disciplines ; un tireur qui n'a pas une phase la laisse vide.
+ */
+function phasesAffichees(lignes: readonly LigneTableauDeBord[]): Array<{
+  ordre: number;
+  nom: string;
+}> {
+  const parOrdre = new Map<number, string>();
+  for (const ligne of lignes) {
+    for (const phase of ligne.phases) {
+      if (!parOrdre.has(phase.ordre)) parOrdre.set(phase.ordre, phase.nom);
+    }
+  }
+  return [...parOrdre.entries()].sort(([a], [b]) => a - b).map(([ordre, nom]) => ({ ordre, nom }));
+}
+
+function LigneTireur({
+  ligne,
+  nbSeries,
+  phases,
+}: {
+  ligne: LigneTableauDeBord;
+  nbSeries: number;
+  phases: Array<{ ordre: number; nom: string }>;
+}) {
   const enCours = ligne.series.some((s) => s.entame && !s.complete);
 
   return (
@@ -244,6 +281,26 @@ function LigneTireur({ ligne, nbSeries }: { ligne: LigneTableauDeBord; nbSeries:
           <td key={i} className={serie.complete ? 'num' : 'num serie-cours'}>
             {serie.total}
             {serie.complete ? '' : '…'}
+          </td>
+        );
+      })}
+      {phases.map((colonne) => {
+        const phase = ligne.phases.find((p) => p.ordre === colonne.ordre);
+        if (!phase || phase.nbSeriesCompletes === 0) {
+          return (
+            <td key={colonne.ordre} className="num colonne-phase serie-vide">
+              ·
+            </td>
+          );
+        }
+        return (
+          <td
+            key={colonne.ordre}
+            className={phase.complete ? 'num colonne-phase' : 'num colonne-phase serie-cours'}
+            title={`${phase.nbSeriesCompletes} série(s) sur ${phase.nbSeries}`}
+          >
+            {phase.total}
+            {phase.complete ? '' : '…'}
           </td>
         );
       })}

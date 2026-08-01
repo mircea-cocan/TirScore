@@ -109,6 +109,16 @@ export const disciplineTypeSerie = sqliteTable(
       .notNull()
       .references(() => typeSerie.id, { onDelete: 'cascade' }),
     ordre: integer('ordre').notNull(),
+    /**
+     * Phase à laquelle appartient cette série (§9) — regroupement de séries consécutives, du type
+     * « précision » puis « vitesse ». NULL = discipline non découpée.
+     *
+     * Volontairement dénormalisé : une phase ne porte qu'un nom et un rang, et s'écrit toujours
+     * d'un bloc avec l'enchaînement de sa discipline. Le jour où elle devra porter un temps global
+     * pour le hit factor, il faudra la matérialiser en table.
+     */
+    phaseNom: text('phase_nom'),
+    phaseOrdre: integer('phase_ordre'),
   },
   (t) => [primaryKey({ columns: [t.disciplineId, t.ordre] })],
 );
@@ -238,6 +248,12 @@ export const serie = sqliteTable(
     ordre: integer('ordre').notNull(),
     /** Renseigné pour la famille `hit_factor` (§5.3, §9). */
     temps: real('temps'),
+    /**
+     * Instantané de la phase, pris à la génération de la structure. Redécouper la discipline ne
+     * rejoue pas les engagements déjà créés : le match a été tiré avec ces phases-là.
+     */
+    phaseNom: text('phase_nom'),
+    phaseOrdre: integer('phase_ordre'),
   },
   (t) => [unique('serie_engagement_ordre_unique').on(t.engagementId, t.ordre)],
 );

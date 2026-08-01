@@ -12,7 +12,9 @@ Les commentaires du code renvoient aux sections (`§5.3`, `§6.3`…). Garder ce
 
 - **Le coup est la seule donnée saisie.** Tout le reste se calcule. `engagement.total_calcule` et
   `depart_config` sont des caches : en cas de doute, les coups font foi et tout est reconstructible.
-- **La structure de séries et de coups est générée** depuis la discipline, jamais saisie.
+- **La structure de séries et de coups est générée** depuis la discipline, jamais saisie. La phase
+  d'une série est un **instantané** pris à ce moment-là : redécouper une discipline ne rejoue pas
+  les engagements existants.
 - **La catégorie d'âge n'est jamais stockée** : elle se dérive de `date_naissance` et de l'année de
   référence de la compétition.
 - **Un tireur n'a qu'un engagement par match**, sa discipline doit être proposée par le match, et

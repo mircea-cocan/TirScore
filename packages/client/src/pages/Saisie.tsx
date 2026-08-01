@@ -235,6 +235,8 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
     ? (engagement.typesSerie.find((t) => t.id === serieCourante.typeSerieId) ?? null)
     : null;
   const complete = saisie.length > 0 && saisie.every((v) => v !== null);
+  // Sous-total de la phase en cours : ce que l'opérateur annonce au tireur en fin de groupe.
+  const phaseCourante = engagement.phases.find((p) => p.ordresSeries.includes(ordreSerie)) ?? null;
 
   return (
     <Page titre={`Série ${ordreSerie} sur ${engagement.series.length}`}>
@@ -243,6 +245,11 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
           ‹ Postes
         </button>
         <b>{serieCourante?.nom}</b>
+        {phaseCourante && (
+          <span className="etiquette-phase">
+            {phaseCourante.nom} · {phaseCourante.total} pts
+          </span>
+        )}
         <span className="total">{engagement.total} pts</span>
       </div>
 
@@ -250,20 +257,11 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
 
       {serieCourante && (
         <Carte>
-          <nav className="series">
-            {engagement.series.map((s) => (
-              <button
-                key={s.ordre}
-                type="button"
-                className={
-                  s.ordre === ordreSerie ? 'puce actif' : s.complete ? 'puce faite' : 'puce'
-                }
-                onClick={() => appliquer(engagement, s.ordre)}
-              >
-                {s.ordre}
-              </button>
-            ))}
-          </nav>
+          <NavigationSeries
+            engagement={engagement}
+            ordreCourant={ordreSerie}
+            onChoisir={(ordre) => appliquer(engagement, ordre)}
+          />
 
           <ClavierSerie
             scoringConfig={typeCourant?.scoringConfig ?? null}
@@ -294,6 +292,55 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
         </Carte>
       )}
     </Page>
+  );
+}
+
+/**
+ * Pastilles des séries, regroupées par phase quand la discipline en définit (§9).
+ * Le sous-total accompagne le libellé : c'est ce qu'on annonce au tireur en fin de groupe.
+ */
+function NavigationSeries({
+  engagement,
+  ordreCourant,
+  onChoisir,
+}: {
+  engagement: EngagementDetail;
+  ordreCourant: number;
+  onChoisir: (ordre: number) => void;
+}) {
+  const puce = (ordre: number) => {
+    const serie = engagement.series.find((s) => s.ordre === ordre)!;
+    return (
+      <button
+        key={ordre}
+        type="button"
+        className={ordre === ordreCourant ? 'puce actif' : serie.complete ? 'puce faite' : 'puce'}
+        onClick={() => onChoisir(ordre)}
+      >
+        {ordre}
+      </button>
+    );
+  };
+
+  if (engagement.phases.length === 0) {
+    return <nav className="series">{engagement.series.map((s) => puce(s.ordre))}</nav>;
+  }
+
+  return (
+    <div className="phases">
+      {engagement.phases.map((phase) => (
+        <div key={phase.ordre} className="phase">
+          <div className="phase-tete">
+            <span className="phase-nom">{phase.nom}</span>
+            <span className={phase.complete ? 'phase-total' : 'phase-total partiel'}>
+              {phase.total}
+              {phase.complete ? '' : '…'}
+            </span>
+          </div>
+          <nav className="series">{phase.ordresSeries.map(puce)}</nav>
+        </div>
+      ))}
+    </div>
   );
 }
 

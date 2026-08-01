@@ -31,6 +31,8 @@ export async function routesEngagements(app: FastifyInstance): Promise<void> {
       complete: resultat.complete,
       departConfig: resultat.departConfig,
       series: resultat.series,
+      /** Sous-totaux par phase (§9) ; vide si la discipline ne découpe pas ses séries. */
+      phases: resultat.phases,
       typesSerie: discipline.typesSerie.map((t) => t.typeSerie),
     };
   });
@@ -51,6 +53,7 @@ export async function routesEngagements(app: FastifyInstance): Promise<void> {
       total: resultat.total,
       complete: resultat.complete,
       departConfig: resultat.departConfig,
+      phases: resultat.phases,
       serie: resultat.series.find((s) => s.ordre === ordre) ?? null,
     };
   });

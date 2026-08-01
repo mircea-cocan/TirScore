@@ -260,6 +260,52 @@ describe('classement live du match actif', () => {
   });
 });
 
+describe('sous-totaux par phase (§9)', () => {
+  it('expose les phases de la discipline dans le classement du match', async () => {
+    const { lignes } = (
+      await app.inject({ method: 'GET', url: '/api/stands/1/tableau-de-bord' })
+    ).json() as {
+      lignes: Array<{
+        tireur: { nom: string };
+        total: number;
+        phases: Array<{ nom: string; ordre: number; total: number; nbSeriesCompletes: number }>;
+      }>;
+    };
+
+    const ardent = lignes.find((l) => l.tireur.nom === 'Ardent')!;
+    expect(ardent.phases.map((p) => p.nom)).toEqual(['Première mi-temps', 'Seconde mi-temps']);
+    // Les sous-totaux se recomposent en le total du match.
+    expect(ardent.phases[0]!.total + ardent.phases[1]!.total).toBe(ardent.total);
+  });
+
+  it('rend compte d’une phase partiellement tirée', async () => {
+    const { lignes } = (
+      await app.inject({ method: 'GET', url: '/api/stands/1/tableau-de-bord' })
+    ).json() as {
+      lignes: Array<{
+        tireur: { nom: string };
+        phases: Array<{ nbSeriesCompletes: number; nbSeries: number; complete: boolean }>;
+      }>;
+    };
+
+    // Berger a tiré quatre séries sur six : première phase pleine, seconde entamée.
+    const berger = lignes.find((l) => l.tireur.nom === 'Berger')!;
+    expect(berger.phases[0]!.complete).toBe(true);
+    expect(berger.phases[1]!.nbSeriesCompletes).toBe(1);
+    expect(berger.phases[1]!.complete).toBe(false);
+  });
+
+  it('n’invente pas de phase pour une discipline non découpée', async () => {
+    const discipline = (await app.inject({ method: 'GET', url: '/api/disciplines/2' })).json() as {
+      nom: string;
+      typesSerie: Array<{ phase: unknown }>;
+    };
+
+    expect(discipline.nom).toBe('TAR 830');
+    expect(discipline.typesSerie.every((t) => t.phase === null)).toBe(true);
+  });
+});
+
 describe('sans compétition active', () => {
   it('explique quoi faire plutôt que de renvoyer une page vide', async () => {
     await app.inject({ method: 'DELETE', url: '/api/competitions/1' });
