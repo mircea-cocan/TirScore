@@ -1,11 +1,14 @@
 import {
+  documentCompetitionSchema,
   documentDisciplinesSchema,
   documentStandsSchema,
   documentTireursSchema,
+  idParamSchema,
   importSchema,
 } from '@tirscore/shared';
 import type { FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
+import { exporterCompetition, importerCompetition } from '../services/echange-competition.js';
 import { requeteInvalide } from '../services/erreurs.js';
 import {
   exporterDisciplines,
@@ -60,6 +63,23 @@ export async function routesImportExport(app: FastifyInstance): Promise<void> {
   app.post('/configuration/tireurs/import', async (requete) => {
     const { document, mode, apercu } = importSchema.parse(requete.body);
     return importerTireurs(db, lire(documentTireursSchema, document), mode, apercu);
+  });
+
+  /** Archive complète d'une compétition : elle, ce qu'elle référence, et ses résultats. */
+  app.get('/competitions/:id/export', async (requete, reponse) => {
+    const { id } = idParamSchema.parse(requete.params);
+    const document = exporterCompetition(db, id);
+    return reponse
+      .header(
+        'Content-Disposition',
+        `attachment; filename="${nomFichier(`competition-${document.competition.annee}`)}"`,
+      )
+      .send(document);
+  });
+
+  app.post('/competitions/import', async (requete) => {
+    const { document, mode, apercu } = importSchema.parse(requete.body);
+    return importerCompetition(db, lire(documentCompetitionSchema, document), mode, apercu);
   });
 }
 

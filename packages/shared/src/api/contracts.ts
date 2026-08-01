@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PERIODICITES } from '../domain/calendrier.js';
 import {
   classementConfigSchema,
   familleScoreSchema,
@@ -6,6 +7,8 @@ import {
   sexeSchema,
   typeCompetitionSchema,
 } from '../domain/config.js';
+
+export const periodiciteSchema = z.enum(PERIODICITES);
 
 /**
  * Contrats d'entrée/sortie de l'API (§6). Partagés entre le serveur (validation Fastify) et le
@@ -167,6 +170,28 @@ export type CompetitionCreation = z.infer<typeof competitionCreationSchema>;
 
 export const competitionModificationSchema = competitionCreationSchema.partial();
 export type CompetitionModification = z.infer<typeof competitionModificationSchema>;
+
+/**
+ * Initialisation d'une compétition : on la crée **et** on engendre son calendrier.
+ *
+ * Les matchs internes reviennent à un rythme régulier (§1) ; les saisir un par un est fastidieux
+ * et laisse passer des oublis. Les engagements, eux, restent une affectation manuelle.
+ */
+export const competitionInitialisationSchema = z.object({
+  competition: competitionCreationSchema,
+  calendrier: z.object({
+    standId: z.number().int().positive(),
+    /** Disciplines proposées par chacun des matchs engendrés. */
+    disciplinesIds: z.array(z.number().int().positive()).min(1),
+    premierMoment: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Attendu YYYY-MM-DDTHH:mm'),
+    nbMatchs: z.number().int().min(1).max(60),
+    periodicite: periodiciteSchema,
+    libelleCreneau: z.string().max(60).nullable().default(null),
+  }),
+  /** Désigner d'emblée la nouvelle compétition comme active du club. */
+  activer: z.boolean().default(true),
+});
+export type CompetitionInitialisation = z.infer<typeof competitionInitialisationSchema>;
 
 export const matchCreationSchema = z.object({
   competitionId: z.number().int().positive(),

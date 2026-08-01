@@ -3,12 +3,15 @@ import {
   type AxeCategorie,
   type ClassementConfig,
   type OperationAgregation,
+  type RapportImportCompetition,
   type TypeCompetition,
 } from '@tirscore/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, type Competition } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
+import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
+import { InitialiserCompetition } from './InitialiserCompetition.js';
 import {
   BarreActions,
   ChampNombre,
@@ -34,6 +37,7 @@ const LIBELLE_OPERATION: Record<OperationAgregation, string> = {
 export function Competitions() {
   const { donnees, chargement, erreur, recharger } = useChargement(() => api.competitions.lister());
   const [edite, setEdite] = useState<Competition | 'nouveau' | null>(null);
+  const [initialise, setInitialise] = useState(false);
   const [erreurActivation, setErreurActivation] = useState<string | null>(null);
   const { rafraichir } = useCompetitionActive();
 
@@ -62,13 +66,44 @@ export function Competitions() {
       titre="Compétitions"
       description="Le cadre qui regroupe des matchs et au sein duquel on établit les classements."
       action={
-        <button type="button" onClick={() => setEdite('nouveau')}>
-          Nouvelle compétition
-        </button>
+        <div className="colonne-actions">
+          <ImportExport
+            sujet="competition"
+            titre="une compétition"
+            exporter={() => {
+              const active = donnees?.find((c) => c.active) ?? donnees?.[0];
+              if (!active) throw new Error('Aucune compétition à exporter.');
+              return api.echange.exporterCompetition(active.id);
+            }}
+            importer={(doc, mode, apercu) => api.echange.importerCompetition(doc, mode, apercu)}
+            resume={(rapport) => <ResumeCompetition rapport={rapport} />}
+            onImporte={() => {
+              recharger();
+              rafraichir();
+            }}
+          />
+          <button type="button" onClick={() => setInitialise(true)}>
+            Initialiser une compétition
+          </button>
+          <button type="button" onClick={() => setEdite('nouveau')}>
+            Nouvelle compétition
+          </button>
+        </div>
       }
     >
       <MessageErreur message={erreur} />
       <MessageErreur message={erreurActivation} />
+
+      {initialise && (
+        <InitialiserCompetition
+          onTermine={() => {
+            setInitialise(false);
+            recharger();
+            rafraichir();
+          }}
+          onAnnule={() => setInitialise(false)}
+        />
+      )}
 
       {edite && (
         <FormulaireCompetition
@@ -120,6 +155,48 @@ export function Competitions() {
         ))
       )}
     </Page>
+  );
+}
+
+/** Compte rendu d'un import de compétition : le référentiel, puis ce qui touche aux résultats. */
+function ResumeCompetition({ rapport }: { rapport: RapportImportCompetition }) {
+  return (
+    <>
+      <p className="bilan">
+        <span className="bilan-titre">Compétition</span>
+        <span className="bilan-part">
+          <strong>{rapport.competition.nom}</strong>{' '}
+          {rapport.competition.cree
+            ? 'créée'
+            : rapport.competition.misAJour
+              ? 'mise à jour'
+              : 'déjà présente'}
+        </span>
+      </p>
+      <ResumeBilan titre="Types de série" bilan={rapport.typesSerie} />
+      <ResumeBilan titre="Disciplines" bilan={rapport.disciplines} />
+      <ResumeBilan titre="Stands" bilan={rapport.stands} />
+      <ResumeBilan titre="Clubs" bilan={rapport.clubs} />
+      <ResumeBilan titre="Tireurs" bilan={rapport.tireurs} />
+      <ResumeBilan titre="Matchs" bilan={rapport.matchs} />
+      <ResumeBilan titre="Engagements" bilan={rapport.engagements} />
+      <p className="bilan">
+        <span className="bilan-titre">Coups</span>
+        <span className="bilan-part">
+          <strong>{rapport.coupsEcrits}</strong> écrits
+        </span>
+      </p>
+      {rapport.anomalies.length > 0 && (
+        <div className="avertissement">
+          <strong>{rapport.anomalies.length} élément(s) non repris :</strong>
+          <ul>
+            {rapport.anomalies.map((anomalie) => (
+              <li key={anomalie}>{anomalie}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 

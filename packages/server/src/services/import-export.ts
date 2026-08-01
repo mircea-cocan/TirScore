@@ -77,7 +77,7 @@ export function exporterDisciplines(db: Db): DocumentDisciplines {
 }
 
 /** Recompose les tranches (`nom`, `nbSeries`) depuis les phases portées série par série. */
-function tranchesDe(enchainement: Array<{ phaseNom: string | null }>) {
+export function tranchesDe(enchainement: Array<{ phaseNom: string | null }>) {
   const tranches: Array<{ nom: string; nbSeries: number }> = [];
   for (const ligne of enchainement) {
     if (ligne.phaseNom === null) continue;
@@ -302,7 +302,7 @@ function redimensionner(tx: Transaction, standId: number, nbPostes: number): voi
   }
 }
 
-function classer(bilan: BilanImport, nom: string, existe: boolean, mode: ModeImport): void {
+export function classer(bilan: BilanImport, nom: string, existe: boolean, mode: ModeImport): void {
   if (!existe) bilan.crees.push(nom);
   else if (mode === 'remplacer') bilan.misAJour.push(nom);
   else bilan.ignores.push(nom);
@@ -313,7 +313,7 @@ function classer(bilan: BilanImport, nom: string, existe: boolean, mode: ModeImp
  * Sans ce garde-fou, deux entrées de même clé produiraient soit deux lignes jumelles, soit une
  * violation d'unicité surgissant au milieu de l'écriture.
  */
-function exigerClesUniques(cles: readonly string[], quoi: string): void {
+export function exigerClesUniques(cles: readonly string[], quoi: string): void {
   const vues = new Set<string>();
   const doublons = new Set<string>();
   for (const cle of cles) {

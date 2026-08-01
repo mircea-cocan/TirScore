@@ -9,10 +9,13 @@ import type {
   DisciplineComplete,
   DisciplineCreation,
   DisciplineModification,
+  CompetitionInitialisation,
+  DocumentCompetition,
   DocumentDisciplines,
   DocumentStands,
   DocumentTireurs,
   ModeImport,
+  RapportImportCompetition,
   RapportImportDisciplines,
   RapportImportStands,
   RapportImportTireurs,
@@ -341,6 +344,16 @@ export const api = {
         mode,
         apercu,
       }),
+
+    /** Archive complète : la compétition, ce qu'elle référence, et ses résultats. */
+    exporterCompetition: (competitionId: number) =>
+      appeler<DocumentCompetition>(`/competitions/${competitionId}/export`),
+    importerCompetition: (document: unknown, mode: ModeImport, apercu: boolean) =>
+      envoyer<RapportImportCompetition>('POST', '/competitions/import', {
+        document,
+        mode,
+        apercu,
+      }),
   },
 
   /** Contexte actif de l'instance et tableau de bord. */
@@ -361,6 +374,13 @@ export const api = {
     lister: () => appeler<Competition[]>('/competitions'),
     lire: (id: number) => appeler<Competition>(`/competitions/${id}`),
     creer: (payload: CompetitionCreation) => envoyer<Competition>('POST', '/competitions', payload),
+    /** Crée la compétition et engendre son calendrier de matchs d'un seul geste. */
+    initialiser: (payload: CompetitionInitialisation) =>
+      envoyer<{ competition: Competition; matchs: MatchListe[] }>(
+        'POST',
+        '/competitions/initialiser',
+        payload,
+      ),
     modifier: (id: number, payload: CompetitionModification) =>
       envoyer<Competition>('PATCH', `/competitions/${id}`, payload),
     impact: (id: number) => appeler<ImpactSuppression>(`/competitions/${id}/impact-suppression`),

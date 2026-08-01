@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { familleScoreSchema, scoringConfigSchema, sexeSchema } from '../domain/config.js';
+import {
+  classementConfigSchema,
+  familleScoreSchema,
+  scoringConfigSchema,
+  sexeSchema,
+  typeCompetitionSchema,
+} from '../domain/config.js';
 import { phaseSchema } from './contracts.js';
 
 /**
@@ -105,6 +111,67 @@ export const documentTireursSchema = z.object({
 export type DocumentTireurs = z.infer<typeof documentTireursSchema>;
 
 // ---------------------------------------------------------------------------
+// Compétition complète
+// ---------------------------------------------------------------------------
+
+/** Une série telle qu'elle a été tirée : ses valeurs brutes, et son temps s'il y en a un. */
+export const serieDocumentSchema = z.object({
+  ordre: z.number().int().positive(),
+  temps: z.number().positive().nullable().default(null),
+  /** Valeurs dans l'ordre de tir ; `null` = emplacement resté vide. */
+  valeurs: z.array(z.number().nullable()),
+});
+export type SerieDocument = z.infer<typeof serieDocumentSchema>;
+
+export const engagementDocumentSchema = z.object({
+  /** Licence du tireur : l'identifiant métier, seul stable d'une instance à l'autre. */
+  licence: z.string().min(1).max(30),
+  discipline: z.string().min(1).max(120),
+  /** Numéro du poste dans le stand du match, pas son identifiant. */
+  poste: z.number().int().positive(),
+  relais: z.number().int().positive().nullable().default(null),
+  series: z.array(serieDocumentSchema).default([]),
+});
+export type EngagementDocument = z.infer<typeof engagementDocumentSchema>;
+
+/** Un match se reconnaît à son couple (stand, moment) : un stand à un instant donné. */
+export const matchDocumentSchema = z.object({
+  stand: z.string().min(1).max(80),
+  moment: z.string().min(10).max(25),
+  libelleCreneau: z.string().max(60).nullable().default(null),
+  disciplines: z.array(z.string().min(1)).min(1),
+  engagements: z.array(engagementDocumentSchema).default([]),
+});
+export type MatchDocument = z.infer<typeof matchDocumentSchema>;
+
+export const competitionDocumentSchema = z.object({
+  nom: z.string().min(1).max(120),
+  type: typeCompetitionSchema,
+  annee: z.number().int().min(1900).max(2200),
+  classementConfig: classementConfigSchema,
+});
+
+/**
+ * Document autoportant d'une compétition : elle, tout ce qu'elle référence, et ses résultats.
+ *
+ * Il sert à archiver une saison, à la reprendre sur une autre instance, ou à transmettre les
+ * résultats d'un interclub. Le référentiel embarqué est limité à ce que la compétition utilise :
+ * inutile d'emporter tout le catalogue du club.
+ */
+export const documentCompetitionSchema = z.object({
+  format: z.literal('tirscore.competition'),
+  ...enTete,
+  competition: competitionDocumentSchema,
+  typesSerie: z.array(typeSerieDocumentSchema),
+  disciplines: z.array(disciplineDocumentSchema),
+  stands: z.array(standDocumentSchema),
+  clubs: z.array(clubDocumentSchema),
+  tireurs: z.array(tireurDocumentSchema),
+  matchs: z.array(matchDocumentSchema),
+});
+export type DocumentCompetition = z.infer<typeof documentCompetitionSchema>;
+
+// ---------------------------------------------------------------------------
 // Import
 // ---------------------------------------------------------------------------
 
@@ -154,6 +221,23 @@ export interface RapportImportTireurs {
   clubs: BilanImport;
   /** Les tireurs sont désignés par leur licence, suivie du nom pour la lisibilité. */
   tireurs: BilanImport;
+}
+
+export interface RapportImportCompetition {
+  apercu: boolean;
+  mode: ModeImport;
+  competition: { nom: string; cree: boolean; misAJour: boolean };
+  typesSerie: BilanImport;
+  disciplines: BilanImport;
+  stands: BilanImport;
+  clubs: BilanImport;
+  tireurs: BilanImport;
+  matchs: BilanImport;
+  engagements: BilanImport;
+  /** Coups réellement écrits — le reste du document n'est que du référentiel. */
+  coupsEcrits: number;
+  /** Ce que l'import n'a pas pu reprendre, énoncé plutôt que passé sous silence. */
+  anomalies: string[];
 }
 
 export const bilanVide = (): BilanImport => ({ crees: [], misAJour: [], ignores: [] });

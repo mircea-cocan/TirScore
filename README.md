@@ -95,6 +95,7 @@ Configuration → Stands :
 | `tirscore.disciplines` | Catalogue des types de série, disciplines et leurs phases | Disciplines |
 | `tirscore.stands` | Stands, distance et nombre de postes | Stands & postes |
 | `tirscore.tireurs` | Clubs et tireurs | Tireurs, Clubs |
+| `tirscore.competition` | Une compétition entière : matchs, engagements et **coups** | Compétitions |
 
 Ils servent à préparer un catalogue sur un poste puis l'emporter sur le Pi, à partager des
 disciplines entre clubs qui organisent la même compétition, à charger la liste des engagés d'un
@@ -121,6 +122,44 @@ compte précisément ce qui serait emporté.
 Les clubs et les tireurs voyagent dans **le même document** : un tireur sans son club de
 rattachement n'a pas de sens. L'échange est donc proposé depuis les deux écrans, qui agissent sur
 le même fichier.
+
+### Archive d'une compétition
+
+`tirscore.competition` est le seul document qui emporte des **résultats**. Il contient la
+compétition, tout ce qu'elle référence — types de série, disciplines, stands, clubs, tireurs — puis
+ses matchs, ses engagements et les coups tirés. Le référentiel embarqué se limite à ce qu'elle
+utilise : archiver une saison n'emporte pas tout le catalogue du club.
+
+Il sert à archiver une saison, la reprendre sur une autre instance, ou transmettre les résultats
+d'un interclub au club organisateur. Une saison complète pèse quelques dizaines de kilo-octets.
+
+Deux propriétés le rendent sûr :
+
+- **Les coups sont réappliqués par la voie de la saisie** (`soumettreSerie`), pas insérés en base
+  directement. Validation, idempotence et recalcul des totaux s'appliquent donc à l'import comme à
+  la saisie : rien n'entre par une porte dérobée.
+- **Ce qui ne peut pas être repris est énoncé.** Un poste absent du stand, une discipline
+  introuvable : l'engagement concerné est signalé dans le compte rendu et le reste de la
+  compétition passe. Un import ne s'arrête pas en bloc sur un détail.
+
+Un test vérifie ce que le document promet : exporter d'une base, importer dans une base **vierge**,
+et retrouver les mêmes classements — rangs, scores et matchs retenus compris.
+
+### Initialiser une compétition
+
+Ouvrir une saison, c'est créer la compétition puis ses huit matchs un par un. Comme les matchs
+internes reviennent à un rythme régulier (§1), on les engendre : depuis Configuration →
+Compétitions, **Initialiser une compétition** demande le stand, les disciplines proposées, la date
+du premier match, leur nombre et leur périodicité — hebdomadaire, bimensuelle, mensuelle ou
+bimestrielle — et montre le calendrier avant de le créer.
+
+La règle de calendrier vit dans
+[`calendrier.ts`](packages/shared/src/domain/calendrier.ts), testable sans base. Chaque échéance se
+calcule **depuis la première**, jamais depuis la précédente : de proche en proche, un 31 janvier
+ramené au 28 février servirait de base à mars, qui tomberait au 28 au lieu du 31.
+
+Les engagements ne sont pas engendrés : affecter les tireurs aux postes reste un geste de
+préparation, propre à chaque match.
 
 ### Deux classements, deux moments
 
