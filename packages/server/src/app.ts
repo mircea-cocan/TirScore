@@ -7,7 +7,7 @@ import { ZodError } from 'zod';
 import type { Db } from './db/client.js';
 import { env, estProduction, originesCors } from './env.js';
 import { enregistrerRoutes } from './routes/index.js';
-import { ErreurMetier } from './services/erreurs.js';
+import { ErreurMetier, requeteInvalide } from './services/erreurs.js';
 
 /**
  * Construction de l'application (§6).
@@ -46,6 +46,26 @@ export async function construireApp(options: OptionsApp): Promise<FastifyInstanc
 
   app.decorate('db', options.db);
 
+  /**
+   * Un corps vide annoncé en `application/json` est accepté comme « pas de corps ».
+   *
+   * Beaucoup de clients posent cet en-tête sur toutes leurs requêtes, y compris un DELETE sans
+   * corps ; le refus par défaut de Fastify transforme alors une suppression valide en 400.
+   */
+  app.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (_requete, corps, termine) => {
+      const texte = typeof corps === 'string' ? corps.trim() : '';
+      if (texte === '') return termine(null, undefined);
+      try {
+        termine(null, JSON.parse(texte));
+      } catch {
+        termine(requeteInvalide('Corps JSON illisible'), undefined);
+      }
+    },
+  );
+
   await app.register(cors, { origin: estProduction ? false : originesCors() });
 
   app.setErrorHandler((erreur: FastifyError | Error, requete, reponse) => {
@@ -76,8 +96,19 @@ export async function construireApp(options: OptionsApp): Promise<FastifyInstanc
       });
     }
 
-    requete.log.error({ err: erreur }, 'Erreur non gérée');
     const statut = 'statusCode' in erreur ? (erreur.statusCode ?? 500) : 500;
+
+    // Une requête mal formée est une erreur de l'appelant, pas une panne : on lui rend le motif
+    // exact plutôt qu'un « Erreur interne » qui ne lui apprend rien.
+    if (statut >= 400 && statut < 500) {
+      requete.log.warn({ err: erreur }, 'Requête rejetée');
+      return reponse.status(statut).send({
+        erreur: 'code' in erreur && erreur.code ? erreur.code : 'requete_invalide',
+        message: erreur.message,
+      });
+    }
+
+    requete.log.error({ err: erreur }, 'Erreur non gérée');
     return reponse.status(statut).send({ erreur: 'erreur_serveur', message: 'Erreur interne' });
   });
 

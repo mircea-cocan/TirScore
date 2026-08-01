@@ -48,9 +48,17 @@ export class ErreurApi extends Error {
 }
 
 async function appeler<T>(chemin: string, options?: RequestInit): Promise<T> {
+  // `Content-Type: application/json` ne s'annonce que s'il y a réellement un corps. Sur un DELETE
+  // ou un POST sans corps, Fastify refuserait la requête : « Body cannot be empty when
+  // content-type is set to application/json ».
+  const aUnCorps = options?.body !== undefined && options.body !== null;
+
   const reponse = await fetch(`${BASE}${chemin}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: {
+      ...(aUnCorps ? { 'Content-Type': 'application/json' } : {}),
+      ...options?.headers,
+    },
   });
 
   if (!reponse.ok) {

@@ -199,6 +199,18 @@ describe('suppression en cascade', () => {
     expect(compter('engagement')).toBe(0);
   });
 
+  it('accepte une suppression annoncée en application/json sans corps', async () => {
+    // Le navigateur envoyait `Content-Type: application/json` sur un DELETE sans corps ; Fastify
+    // rejetait la requête. `app.inject` sans en-tête ne reproduisait pas le cas.
+    const reponse = await app.inject({
+      method: 'DELETE',
+      url: '/api/engagements/1',
+      headers: { 'content-type': 'application/json' },
+    });
+
+    expect(reponse.statusCode).toBe(204);
+  });
+
   it('rend 404 sur une suppression déjà faite', async () => {
     await app.inject({ method: 'DELETE', url: '/api/clubs/2' });
     const seconde = await app.inject({ method: 'DELETE', url: '/api/clubs/2' });
