@@ -1,6 +1,5 @@
 import {
   competitionCreationSchema,
-  competitionInitialisationSchema,
   competitionModificationSchema,
   engagementCreationSchema,
   engagementModificationSchema,
@@ -21,7 +20,7 @@ import {
   stand,
   tireur,
 } from '../db/schema.js';
-import { initialiserCompetition } from '../services/competitions.js';
+import { viderMatchs } from '../services/competitions.js';
 import { exigerExistence, modifier, supprimer } from '../services/crud.js';
 import { creerEngagement, modifierEngagement } from '../services/engagements.js';
 import { introuvable } from '../services/erreurs.js';
@@ -47,10 +46,13 @@ export async function routesMatchs(app: FastifyInstance): Promise<void> {
     return reponse.status(201).send(cree);
   });
 
-  /** Crée une compétition et engendre son calendrier de matchs d'un seul geste. */
-  app.post('/competitions/initialiser', async (requete, reponse) => {
-    const payload = competitionInitialisationSchema.parse(requete.body);
-    return reponse.status(201).send(initialiserCompetition(db, payload));
+  /**
+   * Initialise une compétition : supprime tous ses matchs, elle-même subsistant.
+   * Sert à repartir propre avant de réimporter une archive, l'import n'effaçant jamais rien.
+   */
+  app.delete('/competitions/:id/matchs', async (requete) => {
+    const { id } = idParamSchema.parse(requete.params);
+    return viderMatchs(db, id);
   });
 
   app.patch('/competitions/:id', async (requete) => {

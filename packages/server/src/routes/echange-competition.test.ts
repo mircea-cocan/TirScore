@@ -430,131 +430,87 @@ describe('document abîmé', () => {
   });
 });
 
-describe('initialisation d’une compétition', () => {
-  it('crée la compétition et engendre son calendrier', async () => {
-    const reponse = await app.inject({
-      method: 'POST',
-      url: '/api/competitions/initialiser',
-      payload: {
-        competition: {
-          nom: 'Championnat interne 2027',
-          type: 'interne',
-          annee: 2027,
-          classementConfig: { agregation: { n: 3, operation: 'moyenne' }, axes: ['sexe'] },
-        },
-        calendrier: {
-          standId: 1,
-          disciplinesIds: [1],
-          premierMoment: '2027-01-17T09:00',
-          nbMatchs: 8,
-          periodicite: 'mensuelle',
-          libelleCreneau: 'Matin',
-        },
-      },
+describe('initialisation : vider les matchs d’une compétition', () => {
+  it('supprime les matchs et tout ce qui en dépend, en annonçant le décompte', async () => {
+    const reponse = await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
+
+    expect(reponse.statusCode).toBe(200);
+    expect(reponse.json()).toEqual({
+      matchsSupprimes: 4,
+      engagementsSupprimes: 11,
+      coupsSupprimes: 574,
     });
 
-    expect(reponse.statusCode).toBe(201);
-    const { competition, matchs } = reponse.json() as {
-      competition: { id: number; active: boolean };
-      matchs: Array<{ moment: string; libelleCreneau: string }>;
-    };
-
-    expect(matchs).toHaveLength(8);
-    expect(matchs[0]!.moment).toBe('2027-01-17T09:00');
-    expect(matchs.at(-1)!.moment).toBe('2027-08-17T09:00');
-    expect(matchs[0]!.libelleCreneau).toBe('Matin');
-    // Activée d'emblée : c'est le geste attendu quand on ouvre une saison.
-    expect(competition.active).toBe(true);
+    expect(compter(db, 'match')).toBe(0);
+    expect(compter(db, 'engagement')).toBe(0);
+    expect(compter(db, 'serie')).toBe(0);
+    expect(compter(db, 'coup')).toBe(0);
   });
 
-  it('propose les disciplines demandées sur chaque match engendré', async () => {
-    const reponse = await app.inject({
-      method: 'POST',
-      url: '/api/competitions/initialiser',
-      payload: {
-        competition: {
-          nom: 'Interclub 2027',
-          type: 'interclub',
-          annee: 2027,
-          classementConfig: { agregation: { n: 1, operation: 'meilleur' }, axes: [] },
-        },
-        calendrier: {
-          standId: 1,
-          disciplinesIds: [1, 2],
-          premierMoment: '2027-05-15T09:00',
-          nbMatchs: 2,
-          periodicite: 'hebdomadaire',
-        },
-        activer: false,
-      },
-    });
-
-    const { matchs } = reponse.json() as { matchs: Array<{ id: number }> };
-    const detail = (
-      await app.inject({ method: 'GET', url: `/api/matchs/${matchs[0]!.id}` })
-    ).json() as { disciplines: Array<{ id: number }> };
-
-    expect(detail.disciplines.map((d) => d.id).sort()).toEqual([1, 2]);
-  });
-
-  it('laisse la compétition active inchangée quand on ne demande pas l’activation', async () => {
-    await app.inject({
-      method: 'POST',
-      url: '/api/competitions/initialiser',
-      payload: {
-        competition: {
-          nom: 'Sans activation',
-          type: 'interne',
-          annee: 2027,
-          classementConfig: { agregation: { n: 3, operation: 'moyenne' }, axes: [] },
-        },
-        calendrier: {
-          standId: 1,
-          disciplinesIds: [1],
-          premierMoment: '2027-01-17T09:00',
-          nbMatchs: 1,
-          periodicite: 'mensuelle',
-        },
-        activer: false,
-      },
-    });
+  it('laisse la compétition et son référentiel intacts', async () => {
+    await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
 
     const active = (
       await app.inject({ method: 'GET', url: '/api/competitions/active' })
-    ).json() as { competition: { id: number } };
-    expect(active.competition.id).toBe(1);
+    ).json() as {
+      competition: { id: number; nom: string; classementConfig: unknown } | null;
+    };
+    expect(active.competition?.id).toBe(1);
+    expect(active.competition?.classementConfig).toBeTruthy();
+
+    // Le catalogue, les stands et les tireurs ne sont pas concernés.
+    expect(compter(db, 'type_serie')).toBe(7);
+    expect(compter(db, 'discipline')).toBe(2);
+    expect(compter(db, 'stand')).toBe(2);
+    expect(compter(db, 'tireur')).toBe(5);
   });
 
-  it('refuse un stand ou une discipline inexistants', async () => {
-    const base = {
-      competition: {
-        nom: 'Bancale',
-        type: 'interne',
-        annee: 2027,
-        classementConfig: { agregation: { n: 3, operation: 'moyenne' }, axes: [] },
-      },
-      calendrier: {
-        standId: 1,
-        disciplinesIds: [1],
-        premierMoment: '2027-01-17T09:00',
-        nbMatchs: 1,
-        periodicite: 'mensuelle',
-      },
-    };
+  it('ne touche pas aux matchs des autres compétitions', async () => {
+    // On rattache le match TAR à la seconde compétition avant de vider la première.
+    await app.inject({ method: 'PATCH', url: '/api/matchs/4', payload: { competitionId: 2 } });
 
-    const standAbsent = await app.inject({
-      method: 'POST',
-      url: '/api/competitions/initialiser',
-      payload: { ...base, calendrier: { ...base.calendrier, standId: 99 } },
-    });
-    expect(standAbsent.statusCode).toBe(404);
+    const reponse = await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
 
-    const disciplineAbsente = await app.inject({
-      method: 'POST',
-      url: '/api/competitions/initialiser',
-      payload: { ...base, calendrier: { ...base.calendrier, disciplinesIds: [99] } },
+    expect((reponse.json() as { matchsSupprimes: number }).matchsSupprimes).toBe(3);
+    expect(compter(db, 'match')).toBe(1);
+  });
+
+  it('est sans effet sur une compétition déjà vide', async () => {
+    await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
+    const seconde = await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
+
+    expect(seconde.statusCode).toBe(200);
+    expect(seconde.json()).toEqual({
+      matchsSupprimes: 0,
+      engagementsSupprimes: 0,
+      coupsSupprimes: 0,
     });
-    expect(disciplineAbsente.statusCode).toBe(400);
-    expect(compter(db, 'competition')).toBe(2);
+  });
+
+  it('rend 404 sur une compétition inexistante', async () => {
+    const reponse = await app.inject({ method: 'DELETE', url: '/api/competitions/999/matchs' });
+
+    expect(reponse.statusCode).toBe(404);
+  });
+
+  it('prépare le réimport propre d’une archive corrigée', async () => {
+    const document = await exporter();
+    // L'archive est corrigée : le premier match se tire finalement une heure plus tard.
+    document.matchs[0]!.moment =
+      document.matchs[0]!.moment.replace('T', 'T').slice(0, 11) + '10:00';
+
+    // Sans initialisation, l'ancien match resterait à côté du nouveau.
+    await app.inject({ method: 'DELETE', url: '/api/competitions/1/matchs' });
+    await app.inject({
+      method: 'POST',
+      url: '/api/competitions/import',
+      payload: { document },
+    });
+
+    const matchs = (await app.inject({ method: 'GET', url: '/api/matchs' })).json() as Array<{
+      moment: string;
+    }>;
+    expect(matchs).toHaveLength(4);
+    expect(matchs.some((m) => m.moment.endsWith('10:00'))).toBe(true);
   });
 });

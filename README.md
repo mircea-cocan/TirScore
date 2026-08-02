@@ -147,19 +147,20 @@ et retrouver les mêmes classements — rangs, scores et matchs retenus compris.
 
 ### Initialiser une compétition
 
-Ouvrir une saison, c'est créer la compétition puis ses huit matchs un par un. Comme les matchs
-internes reviennent à un rythme régulier (§1), on les engendre : depuis Configuration →
-Compétitions, **Initialiser une compétition** demande le stand, les disciplines proposées, la date
-du premier match, leur nombre et leur périodicité — hebdomadaire, bimensuelle, mensuelle ou
-bimestrielle — et montre le calendrier avant de le créer.
+**Initialiser** vide les matchs d'une compétition : ils disparaissent, et avec eux les engagements,
+les séries et les coups. La compétition subsiste — nom, année, règle de classement, état actif — de
+même que le référentiel, qui n'est pas concerné.
 
-La règle de calendrier vit dans
-[`calendrier.ts`](packages/shared/src/domain/calendrier.ts), testable sans base. Chaque échéance se
-calcule **depuis la première**, jamais depuis la précédente : de proche en proche, un 31 janvier
-ramené au 28 février servirait de base à mars, qui tomberait au 28 au lieu du 31.
+Le geste sert à repartir d'une feuille blanche avant de réimporter une archive. L'import n'efface
+jamais rien : sans initialisation, les matchs d'une version corrigée viendraient cohabiter avec
+ceux de l'ancienne au lieu de les remplacer. La séquence est donc :
 
-Les engagements ne sont pas engendrés : affecter les tireurs aux postes reste un geste de
-préparation, propre à chaque match.
+```
+Exporter → corriger le fichier → Initialiser → Importer
+```
+
+L'action est sur chaque compétition, dans Configuration → Compétitions, et passe par le même
+décompte que les suppressions : « 4 matchs, 11 engagements, 574 coups saisis » avant de confirmer.
 
 ### Deux classements, deux moments
 

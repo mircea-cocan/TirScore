@@ -11,7 +11,6 @@ import { Link } from 'react-router';
 import { api, type Competition } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
 import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
-import { InitialiserCompetition } from './InitialiserCompetition.js';
 import {
   BarreActions,
   ChampNombre,
@@ -37,7 +36,6 @@ const LIBELLE_OPERATION: Record<OperationAgregation, string> = {
 export function Competitions() {
   const { donnees, chargement, erreur, recharger } = useChargement(() => api.competitions.lister());
   const [edite, setEdite] = useState<Competition | 'nouveau' | null>(null);
-  const [initialise, setInitialise] = useState(false);
   const [erreurActivation, setErreurActivation] = useState<string | null>(null);
   const { rafraichir } = useCompetitionActive();
 
@@ -82,9 +80,6 @@ export function Competitions() {
               rafraichir();
             }}
           />
-          <button type="button" onClick={() => setInitialise(true)}>
-            Initialiser une compétition
-          </button>
           <button type="button" onClick={() => setEdite('nouveau')}>
             Nouvelle compétition
           </button>
@@ -93,17 +88,6 @@ export function Competitions() {
     >
       <MessageErreur message={erreur} />
       <MessageErreur message={erreurActivation} />
-
-      {initialise && (
-        <InitialiserCompetition
-          onTermine={() => {
-            setInitialise(false);
-            recharger();
-            rafraichir();
-          }}
-          onAnnule={() => setInitialise(false)}
-        />
-      )}
 
       {edite && (
         <FormulaireCompetition
@@ -142,6 +126,23 @@ export function Competitions() {
                 <button type="button" onClick={() => setEdite(competition)}>
                   Modifier
                 </button>
+                {/* Vider les matchs pour repartir propre avant de réimporter une archive. */}
+                <BoutonSuppression
+                  action="Initialiser"
+                  libelle={`les matchs de « ${competition.nom} »`}
+                  question={
+                    <>
+                      Vider les matchs de <strong>{competition.nom}</strong> ? La compétition et sa
+                      règle de classement subsistent.
+                    </>
+                  }
+                  confirmation="Vider les matchs"
+                  chargerImpact={() => api.competitions.impact(competition.id)}
+                  supprimer={async () => {
+                    await api.competitions.viderMatchs(competition.id);
+                  }}
+                  onSupprime={recharger}
+                />
                 <BoutonSuppression
                   libelle={`la compétition « ${competition.nom} »`}
                   chargerImpact={() => api.competitions.impact(competition.id)}

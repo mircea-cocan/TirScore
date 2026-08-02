@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ImpactSuppression } from '../api/client.js';
 import { messageDErreur } from '../hooks/useChargement.js';
 import { MessageErreur } from './Formulaire.js';
@@ -12,12 +12,20 @@ import { MessageErreur } from './Formulaire.js';
  */
 export function BoutonSuppression({
   libelle,
+  action = 'Supprimer',
+  question,
+  confirmation = 'Supprimer définitivement',
   chargerImpact,
   supprimer,
   onSupprime,
 }: {
   /** Ce qu'on supprime, en toutes lettres : « le club Stand de tir du Val ». */
   libelle: string;
+  /** Libellé du bouton, quand l'opération n'est pas une suppression pure et simple. */
+  action?: string;
+  /** Question posée, quand « Supprimer <libelle> ? » ne décrit pas assez l'opération. */
+  question?: ReactNode;
+  confirmation?: string;
   chargerImpact: () => Promise<ImpactSuppression>;
   supprimer: () => Promise<void>;
   onSupprime: () => void;
@@ -56,7 +64,7 @@ export function BoutonSuppression({
   return (
     <>
       <button type="button" className="danger" disabled={enCours} onClick={() => void demander()}>
-        Supprimer
+        {action}
       </button>
       {!ouvert && <MessageErreur message={erreur} />}
 
@@ -70,7 +78,11 @@ export function BoutonSuppression({
             onClick={(e) => e.stopPropagation()}
           >
             <p>
-              Supprimer <strong>{libelle}</strong> ?
+              {question ?? (
+                <>
+                  Supprimer <strong>{libelle}</strong> ?
+                </>
+              )}
             </p>
             {impact && <ResumeImpact impact={impact} />}
             <MessageErreur message={erreur} />
@@ -81,7 +93,7 @@ export function BoutonSuppression({
                 disabled={enCours}
                 onClick={() => void confirmer()}
               >
-                {enCours ? 'Suppression…' : 'Supprimer définitivement'}
+                {enCours ? 'Suppression…' : confirmation}
               </button>
               <button type="button" disabled={enCours} onClick={() => setOuvert(false)}>
                 Annuler

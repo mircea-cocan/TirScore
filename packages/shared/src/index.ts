@@ -2,7 +2,6 @@ export * from './domain/config.js';
 export * from './domain/types.js';
 export * from './domain/categories.js';
 export * from './domain/match-actif.js';
-export * from './domain/calendrier.js';
 
 export * from './scoring/nombres.js';
 export * from './scoring/bareme.js';

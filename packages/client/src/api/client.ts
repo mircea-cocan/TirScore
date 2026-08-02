@@ -9,7 +9,7 @@ import type {
   DisciplineComplete,
   DisciplineCreation,
   DisciplineModification,
-  CompetitionInitialisation,
+  BilanInitialisation,
   DocumentCompetition,
   DocumentDisciplines,
   DocumentStands,
@@ -374,13 +374,9 @@ export const api = {
     lister: () => appeler<Competition[]>('/competitions'),
     lire: (id: number) => appeler<Competition>(`/competitions/${id}`),
     creer: (payload: CompetitionCreation) => envoyer<Competition>('POST', '/competitions', payload),
-    /** Crée la compétition et engendre son calendrier de matchs d'un seul geste. */
-    initialiser: (payload: CompetitionInitialisation) =>
-      envoyer<{ competition: Competition; matchs: MatchListe[] }>(
-        'POST',
-        '/competitions/initialiser',
-        payload,
-      ),
+    /** Initialise : supprime tous les matchs, la compétition elle-même subsistant. */
+    viderMatchs: (id: number) =>
+      envoyer<BilanInitialisation>('DELETE', `/competitions/${id}/matchs`),
     modifier: (id: number, payload: CompetitionModification) =>
       envoyer<Competition>('PATCH', `/competitions/${id}`, payload),
     impact: (id: number) => appeler<ImpactSuppression>(`/competitions/${id}/impact-suppression`),
