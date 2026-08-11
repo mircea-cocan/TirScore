@@ -1,5 +1,5 @@
 import type { SoumissionSerie } from '@tirscore/shared';
-import { api, ErreurApi } from './client.js';
+import { api, ErreurApi, type ReponseSoumission } from './client.js';
 
 /**
  * File locale des séries non confirmées (§6.3).
@@ -111,23 +111,26 @@ export async function rejouer(): Promise<{ confirmees: number; abandonnees: numb
 /**
  * Envoi d'une série avec filet : dépôt local, tentative immédiate, rejeu à la reconnexion.
  * C'est le point d'entrée que l'écran de saisie doit utiliser.
+ *
+ * La réponse du serveur est remontée quand elle existe : elle porte le nouveau jeton de version et
+ * les totaux recalculés, dont l'écran a besoin pour enchaîner sans relire tout l'engagement.
  */
 export async function envoyerSerie(
   engagementId: number,
   ordre: number,
   soumission: SoumissionSerie,
-): Promise<{ confirmee: boolean }> {
+): Promise<{ confirmee: boolean; reponse: ReponseSoumission | null }> {
   await deposer(engagementId, ordre, soumission);
   try {
-    await api.engagements.soumettreSerie(engagementId, ordre, soumission);
+    const reponse = await api.engagements.soumettreSerie(engagementId, ordre, soumission);
     await retirer(engagementId, ordre);
-    return { confirmee: true };
+    return { confirmee: true, reponse };
   } catch (erreur) {
     if (erreur instanceof ErreurApi && erreur.statut >= 400 && erreur.statut < 500) {
       await retirer(engagementId, ordre);
       throw erreur;
     }
-    return { confirmee: false };
+    return { confirmee: false, reponse: null };
   }
 }
 

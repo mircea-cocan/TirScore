@@ -12,7 +12,7 @@ function tireur(
   id: number,
   nom: string,
   totaux: number[],
-  options?: { sexe?: 'H' | 'F'; naissance?: string },
+  options?: { sexe?: 'H' | 'F'; naissance?: number },
 ): TireurClassable {
   return {
     tireurId: id,
@@ -20,7 +20,7 @@ function tireur(
     nom,
     prenom: 'Test',
     sexe: options?.sexe ?? 'H',
-    dateNaissance: options?.naissance ?? '1990-05-12',
+    anneeNaissance: options?.naissance ?? 1990,
     clubId: 1,
     clubNom: 'Club du test',
     resultats: totaux.map((total, i) => ({
@@ -95,9 +95,9 @@ describe('catégories', () => {
   it('découpe par sexe × âge quand les deux axes sont actifs', () => {
     const classements = calculerClassement(
       [
-        tireur(1, 'Ardent', [560], { sexe: 'H', naissance: '1990-01-01' }), // Senior 1
-        tireur(2, 'Berger', [555], { sexe: 'F', naissance: '1990-01-01' }), // Senior 1
-        tireur(3, 'Cordier', [540], { sexe: 'H', naissance: '1960-01-01' }), // Senior 3
+        tireur(1, 'Ardent', [560], { sexe: 'H', naissance: 1990 }), // Senior 1
+        tireur(2, 'Berger', [555], { sexe: 'F', naissance: 1990 }), // Senior 1
+        tireur(3, 'Cordier', [540], { sexe: 'H', naissance: 1960 }), // Senior 3
       ],
       {
         config: config({ axes: ['sexe', 'age'], agregation: { n: 1, operation: 'meilleur' } }),

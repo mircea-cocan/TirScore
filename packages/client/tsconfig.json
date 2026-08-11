@@ -13,7 +13,8 @@
     "declarationMap": false,
     "types": ["vite/client", "vite-plugin-pwa/client"],
     "paths": {
-      "@tirscore/shared": ["../shared/src/index.ts"]
+      "@tirscore/shared": ["../shared/src/index.ts"],
+      "@tirscore/noyau": ["../noyau/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]

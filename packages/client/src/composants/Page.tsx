@@ -15,7 +15,7 @@ export function Page({
   return (
     <section className="page">
       <header className="entete-page">
-        <div>
+        <div className="titre-page">
           <h2>{titre}</h2>
           {description && <p className="secondaire">{description}</p>}
         </div>

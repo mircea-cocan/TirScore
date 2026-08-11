@@ -65,6 +65,9 @@ export function Competitions() {
       description="Le cadre qui regroupe des matchs et au sein duquel on établit les classements."
       action={
         <div className="colonne-actions">
+          <button type="button" className="principal" onClick={() => setEdite('nouveau')}>
+            Nouvelle compétition
+          </button>
           <ImportExport
             sujet="competition"
             titre="une compétition"
@@ -80,9 +83,6 @@ export function Competitions() {
               rafraichir();
             }}
           />
-          <button type="button" onClick={() => setEdite('nouveau')}>
-            Nouvelle compétition
-          </button>
         </div>
       }
     >

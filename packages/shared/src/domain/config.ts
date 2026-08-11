@@ -162,6 +162,18 @@ export const SEXES = ['H', 'F'] as const;
 export const sexeSchema = z.enum(SEXES);
 export type Sexe = z.infer<typeof sexeSchema>;
 
+/**
+ * Millésime de naissance d'un tireur — seule chose dont la catégorie d'âge ait besoin (§4.2).
+ *
+ * Bornes larges et fixes plutôt qu'« année courante » : un schéma qui lit l'horloge au chargement
+ * du module rendrait les tests dépendants de la date. La borne utile est celle du champ de saisie.
+ */
+export const anneeNaissanceSchema = z
+  .number()
+  .int('Année de naissance attendue en millésime, ex. 1992')
+  .min(1900, 'Année de naissance attendue entre 1900 et 2100')
+  .max(2100, 'Année de naissance attendue entre 1900 et 2100');
+
 export const TYPES_COMPETITION = ['interne', 'interclub'] as const;
 export const typeCompetitionSchema = z.enum(TYPES_COMPETITION);
 export type TypeCompetition = z.infer<typeof typeCompetitionSchema>;

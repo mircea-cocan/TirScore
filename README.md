@@ -203,6 +203,12 @@ Le moteur de score vit dans `shared` **par choix** : il concentre la valeur et l
 | `npm run db:seed` | Insère le jeu de démonstration |
 | `npm run db:studio` | Explorateur de base Drizzle Studio |
 
+Sous VS Code, **F5** lance la configuration *Serveur TirScore*
+([`.vscode/launch.json`](.vscode/launch.json)) : le serveur démarre avec le débogueur attaché et les
+points d'arrêt tombent sur les sources TypeScript. Pas de rechargement à chaud dans ce mode — le
+redémarrage se fait par *Restart* (Ctrl+Shift+F5) ; le client se lance à part avec
+`npm run dev:client`.
+
 ## Modifier le schéma
 
 Le schéma vit dans [`packages/server/src/db/schema.ts`](packages/server/src/db/schema.ts).
@@ -223,6 +229,24 @@ de score — `precision`, `comptage` ou `hit_factor`.
 
 Les cas courants sont déjà outillés dans
 [`packages/shared/src/catalogue/types-serie-standards.ts`](packages/shared/src/catalogue/types-serie-standards.ts).
+
+## Installer au club
+
+Le développement n'a besoin de rien d'autre que `npm run dev`. Pour installer l'application sur la
+machine qui vivra au club — Raspberry Pi, PC Linux ou PC Windows —, tout est dans
+[`deploy/README.md`](deploy/README.md) : procédure détaillée et scripts d'installation.
+
+```bash
+sudo bash deploy/installer.sh        # Raspberry Pi, PC Linux (service systemd)
+```
+
+```powershell
+.\deploy\installer.ps1          # PC Windows (tâche planifiée au démarrage)
+```
+
+Les deux scripts déposent les artefacts, installent les dépendances d'exécution, écrivent la
+configuration, émettent le certificat local, appliquent les migrations et démarrent le service. Ils
+sont idempotents : les relancer met à jour l'installation sans toucher à la base.
 
 ## Configuration du serveur
 
@@ -260,7 +284,7 @@ Suivant le découpage du §10 :
 | 3. Compétitions & matchs | CRUD complet, plan des postes, affectation des tireurs, cohérences vérifiées |
 | 4. API de saisie + PWA | API et file hors-ligne en place ; écran de saisie fonctionnel, à affiner en conditions réelles |
 | 5. Classements & exports | Calcul complet (catégories, NC, départage) et consultation ; exports à faire |
-| 6. Déploiement Pi & réseau | Procédure et unité systemd écrites, non encore exécutées sur un Pi |
+| 6. Déploiement Pi & réseau | Procédure, unité systemd et scripts d'installation (Linux/Pi, Windows) écrits, non encore exécutés sur une machine de club |
 | 7. Live (optionnel) | Non commencé — rafraîchissement périodique d'abord, comme prévu |
 
 ## Suppression : la cascade est totale

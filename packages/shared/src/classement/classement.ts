@@ -25,7 +25,7 @@ export interface TireurClassable {
   nom: string;
   prenom: string;
   sexe: Sexe;
-  dateNaissance: string;
+  anneeNaissance: number;
   clubId: number;
   clubNom: string;
   resultats: ResultatMatch[];
@@ -65,7 +65,7 @@ const LIBELLE_SEXE: Record<Sexe, string> = { H: 'Homme', F: 'Dame' };
 
 /** Libellé de la catégorie d'un tireur selon les axes actifs (aucun / sexe / âge / sexe × âge). */
 export function categorieDe(
-  tireur: Pick<TireurClassable, 'sexe' | 'dateNaissance'>,
+  tireur: Pick<TireurClassable, 'sexe' | 'anneeNaissance'>,
   options: OptionsClassement,
 ): string {
   const parts: string[] = [];
@@ -73,7 +73,7 @@ export function categorieDe(
   if (options.config.axes.includes('age')) {
     parts.push(
       trancheAge(
-        tireur.dateNaissance,
+        tireur.anneeNaissance,
         options.anneeReference,
         options.tranchesAge ?? TRANCHES_AGE_FFTIR,
       ).libelle,

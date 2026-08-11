@@ -3,6 +3,8 @@ import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { api, type Sante } from './api/client.js';
 import { SousMenu } from './composants/SousMenu.js';
 import { useCompetitionActive } from './contexte/CompetitionActive.js';
+import { useMode } from './contexte/Mode.js';
+import { Autonome } from './pages/Autonome.js';
 import { ClassementGeneral } from './pages/ClassementGeneral.js';
 import { Clubs } from './pages/Clubs.js';
 import { Competitions } from './pages/Competitions.js';
@@ -41,14 +43,21 @@ const SOUS_MENU_CONFIGURATION = [
   { chemin: '/configuration/stands', libelle: 'Stands & postes' },
   { chemin: '/configuration/clubs', libelle: 'Clubs' },
   { chemin: '/configuration/tireurs', libelle: 'Tireurs' },
+  { chemin: '/configuration/autonome', libelle: 'Appareil autonome' },
 ];
 
 export function App() {
   const [sante, setSante] = useState<Sante | null>(null);
   const [horsLigne, setHorsLigne] = useState(!navigator.onLine);
   const { competition } = useCompetitionActive();
+  const { mode } = useMode();
+  const autonome = mode === 'autonome';
 
   useEffect(() => {
+    // En mode autonome, la sonde n'a pas de sens : le moteur est dans l'appareil, il répondrait
+    // toujours « en ligne » et brouillerait la seule information qui compte, le mode lui-même.
+    if (autonome) return;
+
     const sonder = () =>
       api
         .sante()
@@ -66,23 +75,33 @@ export function App() {
       window.removeEventListener('online', majReseau);
       window.removeEventListener('offline', majReseau);
     };
-  }, []);
+  }, [autonome]);
 
   return (
-    <div className="application">
+    <div className={`application${autonome ? ' autonome' : ''}`}>
       <header className="entete">
         <h1>TirScore</h1>
 
         {/* Visible partout, modifiable seulement en Configuration : basculer déplace l'écran de
             salle et tous les téléphones de saisie. */}
         <NavLink to="/configuration/competitions" className="contexte-actif">
-          <span className="libelle">Compétition active · tout le club</span>
+          <span className="libelle">
+            {autonome ? 'Compétition active · cet appareil' : 'Compétition active · tout le club'}
+          </span>
           <span className="valeur">{competition?.nom ?? 'aucune — à désigner'}</span>
         </NavLink>
 
-        <span className={`etat ${horsLigne ? 'hors-ligne' : sante ? 'ok' : 'erreur'}`}>
-          {horsLigne ? 'hors ligne' : sante ? 'en ligne' : 'serveur injoignable'}
-        </span>
+        {/* Le mode prime sur l'état réseau : confondre les deux ferait croire à l'opérateur qu'il
+            écrit dans la base du club. */}
+        {autonome ? (
+          <NavLink to="/configuration/autonome" className="etat autonome-actif">
+            autonome · cet appareil
+          </NavLink>
+        ) : (
+          <span className={`etat ${horsLigne ? 'hors-ligne' : sante ? 'ok' : 'erreur'}`}>
+            {horsLigne ? 'hors ligne' : sante ? 'en ligne' : 'serveur injoignable'}
+          </span>
+        )}
       </header>
 
       <nav className="onglets">
@@ -118,6 +137,7 @@ export function App() {
             <Route path="stands" element={<Stands />} />
             <Route path="clubs" element={<Clubs />} />
             <Route path="tireurs" element={<Tireurs />} />
+            <Route path="autonome" element={<Autonome />} />
           </Route>
 
           <Route path="*" element={<p className="carte">Page inconnue.</p>} />

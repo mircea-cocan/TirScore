@@ -9,9 +9,12 @@ import { ouvrirBase } from './client.js';
  * Idempotent : les migrations déjà appliquées sont ignorées.
  */
 
+// Les migrations vivent dans `@tirscore/noyau` : l'application autonome, qui crée sa base dans le
+// navigateur, en a besoin autant que le serveur. Le chemin vaut depuis `src/db` comme depuis
+// `dist/db`, tous deux à deux niveaux sous `packages/server`.
 const dossierMigrations = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../drizzle',
+  '../../../noyau/drizzle',
 );
 
 export function appliquerMigrations(fichier = env.DATABASE_FILE): void {

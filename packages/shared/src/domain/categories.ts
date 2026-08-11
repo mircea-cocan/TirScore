@@ -1,7 +1,7 @@
 /**
  * Catégories d'âge.
  *
- * La catégorie n'est jamais stockée : elle est dérivée de la date de naissance du tireur et de
+ * La catégorie n'est jamais stockée : elle est dérivée de l'année de naissance du tireur et de
  * l'année de référence de la compétition (§4.2, §5.5).
  *
  * ⚠️ Point ouvert §9 du document technique : la table exacte des tranches d'âge FFTir évolue avec
@@ -34,26 +34,20 @@ export const TRANCHES_AGE_FFTIR: readonly TrancheAge[] = [
 /**
  * Âge « sportif » : différence des millésimes, conformément à l'usage FFTir
  * (la catégorie vaut pour toute la saison, pas à la date anniversaire).
+ *
+ * C'est la seule chose que le domaine ait jamais demandée à la naissance d'un tireur : le jour et
+ * le mois ne sont donc ni saisis ni stockés (§4.2).
  */
-export function ageSportif(dateNaissanceIso: string, anneeReference: number): number {
-  const anneeNaissance = anneeDeNaissance(dateNaissanceIso);
+export function ageSportif(anneeNaissance: number, anneeReference: number): number {
   return anneeReference - anneeNaissance;
 }
 
-export function anneeDeNaissance(dateNaissanceIso: string): number {
-  const annee = Number.parseInt(dateNaissanceIso.slice(0, 4), 10);
-  if (!Number.isFinite(annee)) {
-    throw new Error(`Date de naissance invalide : « ${dateNaissanceIso} » (attendu YYYY-MM-DD)`);
-  }
-  return annee;
-}
-
 export function trancheAge(
-  dateNaissanceIso: string,
+  anneeNaissance: number,
   anneeReference: number,
   tranches: readonly TrancheAge[] = TRANCHES_AGE_FFTIR,
 ): TrancheAge {
-  const age = ageSportif(dateNaissanceIso, anneeReference);
+  const age = ageSportif(anneeNaissance, anneeReference);
   const tranche = tranches.find((t) => age >= t.ageMin && (t.ageMax === null || age <= t.ageMax));
   if (!tranche) {
     throw new Error(`Aucune tranche d'âge ne couvre l'âge ${age} ans`);

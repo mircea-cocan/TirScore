@@ -4,10 +4,9 @@ import cors from '@fastify/cors';
 import statiques from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
-import type { Db } from './db/client.js';
+import { type Db, ErreurMetier, requeteInvalide } from '@tirscore/noyau';
 import { env, estProduction, originesCors } from './env.js';
 import { enregistrerRoutes } from './routes/index.js';
-import { ErreurMetier, requeteInvalide } from './services/erreurs.js';
 
 /**
  * Construction de l'application (§6).

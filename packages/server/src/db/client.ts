@@ -1,16 +1,23 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { type Db, schema } from '@tirscore/noyau';
 import Database, { type Database as BaseSqlite } from 'better-sqlite3';
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { type BetterSQLite3Database, drizzle } from 'drizzle-orm/better-sqlite3';
 import { env } from '../env.js';
-import { schema } from './schema.js';
 
-export type Db = BetterSQLite3Database<typeof schema>;
+export type { Db };
 
 export interface Base {
   /** Connexion brute, à fermer explicitement à l'arrêt. */
   sqlite: BaseSqlite;
-  db: Db;
+  /**
+   * Connexion typée sur le pilote **concret**, et non sur le `Db` neutre du noyau.
+   *
+   * Le migrateur de Drizzle est propre à son pilote : il réclame un `BetterSQLite3Database`.
+   * Le sens qui compte est de toute façon l'autre — le type concret est accepté partout où le
+   * noyau attend un `Db`, ce qui laisse les services indifférents au pilote.
+   */
+  db: BetterSQLite3Database<typeof schema>;
 }
 
 /**

@@ -1,21 +1,22 @@
 import { TYPES_SERIE_STANDARDS, classementConfigSchema } from '@tirscore/shared';
 import { pathToFileURL } from 'node:url';
-import { env } from '../env.js';
-import { creerEngagement, soumettreSerie } from '../services/engagements.js';
-import { ouvrirBase, type Db } from './client.js';
-import { appliquerMigrations } from './migrate.js';
 import {
   club,
   competition,
+  creerEngagement,
   discipline,
   disciplineTypeSerie,
   match,
   matchDiscipline,
   poste,
+  soumettreSerie,
   stand,
   tireur,
   typeSerie,
-} from './schema.js';
+} from '@tirscore/noyau';
+import { env } from '../env.js';
+import { ouvrirBase, type Db } from './client.js';
+import { appliquerMigrations } from './migrate.js';
 
 /**
  * Jeu de données de démonstration : un club, deux compétitions (interne et interclub), un stand
@@ -46,7 +47,7 @@ export function semer(db: Db): void {
         nom: 'Ardent',
         prenom: 'Camille',
         sexe: 'F',
-        dateNaissance: '1992-04-18',
+        anneeNaissance: 1992,
         clubId: clubLocal.id,
       },
       {
@@ -54,7 +55,7 @@ export function semer(db: Db): void {
         nom: 'Berger',
         prenom: 'Michel',
         sexe: 'H',
-        dateNaissance: '1968-11-02',
+        anneeNaissance: 1968,
         clubId: clubLocal.id,
       },
       {
@@ -62,7 +63,7 @@ export function semer(db: Db): void {
         nom: 'Cordier',
         prenom: 'Aline',
         sexe: 'F',
-        dateNaissance: '2007-06-30',
+        anneeNaissance: 2007,
         clubId: clubLocal.id,
       },
       {
@@ -70,7 +71,7 @@ export function semer(db: Db): void {
         nom: 'Delcourt',
         prenom: 'Hugo',
         sexe: 'H',
-        dateNaissance: '1985-01-25',
+        anneeNaissance: 1985,
         clubId: clubLocal.id,
       },
       {
@@ -78,7 +79,7 @@ export function semer(db: Db): void {
         nom: 'Estève',
         prenom: 'Paul',
         sexe: 'H',
-        dateNaissance: '1974-09-09',
+        anneeNaissance: 1974,
         clubId: clubVoisin.id,
       },
     ])

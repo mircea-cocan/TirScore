@@ -22,6 +22,9 @@ export function Stands() {
       description="Le pas de tir physique du club et ses postes numérotés."
       action={
         <div className="colonne-actions">
+          <button type="button" className="principal" onClick={() => setEdite('nouveau')}>
+            Nouveau stand
+          </button>
           <ImportExport
             sujet="stands"
             exporter={() => api.echange.exporterStands()}
@@ -45,9 +48,6 @@ export function Stands() {
             )}
             onImporte={recharger}
           />
-          <button type="button" onClick={() => setEdite('nouveau')}>
-            Nouveau stand
-          </button>
         </div>
       }
     >

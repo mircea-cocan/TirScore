@@ -1,0 +1,1 @@
+ALTER TABLE `discipline_type_serie` ADD `apparie_suivante` integer DEFAULT false NOT NULL;

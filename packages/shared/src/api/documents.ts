@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  anneeNaissanceSchema,
   classementConfigSchema,
   familleScoreSchema,
   scoringConfigSchema,
@@ -48,6 +49,11 @@ export const disciplineDocumentSchema = z.object({
   typesSerie: z.array(z.string().min(1)).min(1),
   /** Découpage en tranches consécutives ; absent ⇒ discipline non découpée. */
   phases: z.array(phaseSchema).optional(),
+  /**
+   * Rangs des séries saisies avec la suivante (§6.2), désignées par leur position dans
+   * `typesSerie`. Absent ⇒ une série par saisie ; les documents antérieurs restent donc lisibles.
+   */
+  appariements: z.array(z.number().int().positive()).optional(),
 });
 export type DisciplineDocument = z.infer<typeof disciplineDocumentSchema>;
 
@@ -96,7 +102,7 @@ export const tireurDocumentSchema = z.object({
   nom: z.string().min(1).max(80),
   prenom: z.string().min(1).max(80),
   sexe: sexeSchema,
-  dateNaissance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format YYYY-MM-DD'),
+  anneeNaissance: anneeNaissanceSchema,
   /** Nom du club de rattachement, qui doit exister ou figurer dans le document. */
   club: z.string().min(1).max(120),
 });

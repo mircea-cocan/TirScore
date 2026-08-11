@@ -13,7 +13,8 @@ import { messageDErreur, useChargement } from '../hooks/useChargement.js';
 import { formaterMoment, FormulaireMatch } from './Matchs.js';
 
 /**
- * Feuille d'un match : disciplines proposées, plan des postes, affectation des tireurs.
+ * Feuille d'un match : plan des postes et affectation des tireurs, les disciplines proposées étant
+ * rappelées en en-tête.
  *
  * C'est l'écran de préparation d'avant-tir : un poste est occupé par un seul tireur (un match =
  * une vague), et la discipline choisie doit être proposée par le match (§4.3).
@@ -50,7 +51,7 @@ export function MatchDetailPage() {
   return (
     <Page
       titre={formaterMoment(detail.moment)}
-      description={`${detail.competition.nom} · ${detail.stand.nom} (${detail.stand.distance} m)`}
+      description={detail.disciplines.map((discipline) => discipline.nom).join(', ')}
       action={
         <div className="colonne-actions">
           <Link className="bouton" to="/matchs">
@@ -89,24 +90,16 @@ export function MatchDetailPage() {
         />
       )}
 
-      <Carte titre="Disciplines proposées">
-        <ul className="etiquettes">
-          {detail.disciplines.map((discipline) => (
-            <li key={discipline.id}>{discipline.nom}</li>
-          ))}
-        </ul>
-      </Carte>
-
       <Carte titre={`Postes — ${liste.length} / ${detail.postes.length} occupés`}>
         <MessageErreur message={engagements.erreur} />
-        <ul className="plan-postes">
+        <ul className="plan">
           {detail.postes.map((poste) => {
             const engagement = parPoste.get(poste.id);
             return (
               <li key={poste.id}>
                 <button
                   type="button"
-                  className={engagement ? 'plan-poste occupe' : 'plan-poste'}
+                  className={engagement ? 'poste poste--occupe' : 'poste poste--libre'}
                   onClick={() => setPosteVise(posteVise?.id === poste.id ? null : poste)}
                 >
                   <span className="numero">{poste.numero}</span>
@@ -120,7 +113,7 @@ export function MatchDetailPage() {
                       </span>
                     </>
                   ) : (
-                    <span className="secondaire">libre</span>
+                    <span className="nom">libre</span>
                   )}
                 </button>
               </li>

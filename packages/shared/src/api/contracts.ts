@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  anneeNaissanceSchema,
   classementConfigSchema,
   familleScoreSchema,
   scoringConfigSchema,
@@ -44,7 +45,7 @@ export const tireurCreationSchema = z.object({
   nom: z.string().min(1).max(80),
   prenom: z.string().min(1).max(80),
   sexe: sexeSchema,
-  dateNaissance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format YYYY-MM-DD'),
+  anneeNaissance: anneeNaissanceSchema,
   clubId: z.number().int().positive(),
 });
 export type TireurCreation = z.infer<typeof tireurCreationSchema>;
@@ -112,6 +113,13 @@ const disciplineChamps = {
   typesSerieIds: z.array(z.number().int().positive()).min(1),
   /** Absent ou vide ⇒ discipline non découpée. Sinon, doit couvrir exactement l'enchaînement. */
   phases: z.array(phaseSchema).optional(),
+  /**
+   * Rangs des séries qui se saisissent avec la suivante (§6.2) : `[1, 3]` apparie 1 avec 2 et 3
+   * avec 4. Absent ou vide ⇒ une série par saisie. Un rang sans suivante reste saisi seul, ce que
+   * `groupesDeSaisie` tranche — le contrat ne l'interdit pas pour que retirer la dernière série
+   * d'un enchaînement ne rende pas la discipline invalide.
+   */
+  appariements: z.array(z.number().int().positive()).optional(),
 };
 
 /** Les phases, si elles existent, couvrent l'enchaînement en entier — ni trou ni débordement. */
@@ -129,9 +137,26 @@ const messagePhases = {
   path: ['phases'],
 };
 
+/** Les appariements désignent des rangs existants, chacun au plus une fois. */
+function appariementsDansLEnchainement(valeur: {
+  typesSerieIds: number[];
+  appariements?: number[];
+}): boolean {
+  if (!valeur.appariements || valeur.appariements.length === 0) return true;
+  const distincts = new Set(valeur.appariements);
+  if (distincts.size !== valeur.appariements.length) return false;
+  return valeur.appariements.every((ordre) => ordre <= valeur.typesSerieIds.length);
+}
+
+const messageAppariements = {
+  message: 'Les appariements doivent désigner des séries de la discipline, sans doublon',
+  path: ['appariements'],
+};
+
 export const disciplineCreationSchema = z
   .object(disciplineChamps)
-  .refine(phasesCouvrentLEnchainement, messagePhases);
+  .refine(phasesCouvrentLEnchainement, messagePhases)
+  .refine(appariementsDansLEnchainement, messageAppariements);
 export type DisciplineCreation = z.infer<typeof disciplineCreationSchema>;
 
 /**
@@ -144,12 +169,22 @@ export const disciplineModificationSchema = z
     nom: disciplineChamps.nom.optional(),
     typesSerieIds: disciplineChamps.typesSerieIds.optional(),
     phases: disciplineChamps.phases,
+    appariements: disciplineChamps.appariements,
   })
   .refine(
     (valeur) =>
       valeur.typesSerieIds === undefined ||
       phasesCouvrentLEnchainement({ typesSerieIds: valeur.typesSerieIds, phases: valeur.phases }),
     messagePhases,
+  )
+  .refine(
+    (valeur) =>
+      valeur.typesSerieIds === undefined ||
+      appariementsDansLEnchainement({
+        typesSerieIds: valeur.typesSerieIds,
+        appariements: valeur.appariements,
+      }),
+    messageAppariements,
   );
 export type DisciplineModification = z.infer<typeof disciplineModificationSchema>;
 

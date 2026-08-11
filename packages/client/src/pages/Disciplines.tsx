@@ -36,6 +36,14 @@ export function Disciplines() {
       description="La catégorie de tir dans laquelle on est classé, définie par sa suite de séries."
       action={
         <div className="colonne-actions">
+          <button
+            type="button"
+            className="principal"
+            onClick={() => setEdite('nouveau')}
+            disabled={catalogue.length === 0}
+          >
+            Nouvelle discipline
+          </button>
           <ImportExport
             sujet="disciplines"
             exporter={() => api.echange.exporterDisciplines()}
@@ -51,13 +59,6 @@ export function Disciplines() {
               types.recharger();
             }}
           />
-          <button
-            type="button"
-            onClick={() => setEdite('nouveau')}
-            disabled={catalogue.length === 0}
-          >
-            Nouvelle discipline
-          </button>
         </div>
       }
     >
@@ -212,11 +213,14 @@ function ResumeDiscipline({ discipline }: { discipline: DisciplineComplete }) {
   return (
     <>
       <ol className="enchainement">
-        {discipline.typesSerie.map(({ ordre, typeSerie, phase }) => (
+        {discipline.typesSerie.map(({ ordre, typeSerie, phase, apparieSuivante }, index) => (
           <li key={ordre}>
             <span className="rang">{ordre}</span> {typeSerie.nom}
             <span className="secondaire"> · {typeSerie.nbCoups} coups</span>
             {phase && <span className="etiquette-phase">{phase.nom}</span>}
+            {apparieSuivante && index < discipline.typesSerie.length - 1 && (
+              <span className="secondaire">· saisie avec la suivante</span>
+            )}
           </li>
         ))}
       </ol>
@@ -244,6 +248,11 @@ function FormulaireDiscipline({
     discipline?.typesSerie.map((t) => t.typeSerie.id) ?? [],
   );
   const [phases, setPhases] = useState<PhaseCreation[]>(() => phasesExistantes(discipline));
+  // Parallèle à `selection` : un drapeau par position de l'enchaînement. Les deux tableaux se
+  // manipulent toujours ensemble, sans quoi les appariements glisseraient d'une série à l'autre.
+  const [apparies, setApparies] = useState<boolean[]>(
+    () => discipline?.typesSerie.map((t) => t.apparieSuivante) ?? [],
+  );
   const [repetitions, setRepetitions] = useState(1);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -266,10 +275,14 @@ function FormulaireDiscipline({
     setEnCours(true);
     setErreur(null);
     try {
+      const appariements = selection
+        .map((_, index) => index + 1)
+        .filter((ordre) => apparies[ordre - 1]);
       const payload = {
         nom,
         typesSerieIds: selection,
         ...(phases.length > 0 ? { phases } : {}),
+        ...(appariements.length > 0 ? { appariements } : {}),
       };
       if (discipline) await api.disciplines.modifier(discipline.id, payload);
       else await api.disciplines.creer(payload);
@@ -286,6 +299,26 @@ function FormulaireDiscipline({
     const dernier = selection.at(-1);
     if (dernier === undefined) return;
     setSelection([...selection, ...Array.from({ length: repetitions }, () => dernier)]);
+    setApparies([...apparies, ...Array.from({ length: repetitions }, () => false)]);
+  }
+
+  function retirerSerie(index: number) {
+    setSelection(selection.filter((_, i) => i !== index));
+    setApparies(apparies.filter((_, i) => i !== index));
+  }
+
+  function marquerApparie(index: number, coche: boolean) {
+    setApparies(
+      Array.from({ length: selection.length }, (_, i) =>
+        i === index ? coche : (apparies[i] ?? false),
+      ),
+    );
+  }
+
+  /** Le sélecteur ajoute et retire librement : les drapeaux suivent la nouvelle longueur. */
+  function choisirTypes(valeurs: number[]) {
+    setSelection(valeurs);
+    setApparies(Array.from({ length: valeurs.length }, (_, i) => apparies[i] ?? false));
   }
 
   return (
@@ -301,7 +334,7 @@ function FormulaireDiscipline({
             valeur: t.id,
             libelle: `${t.nom} (${t.nbCoups} coups)`,
           }))}
-          onChange={setSelection}
+          onChange={choisirTypes}
           aide="L’ordre des clics est l’ordre de tir. Cliquer à nouveau retire le type de série."
         />
 
@@ -327,10 +360,21 @@ function FormulaireDiscipline({
             return (
               <li key={`${id}-${index}`}>
                 <span className="rang">{index + 1}</span> {type?.nom ?? `Type ${id}`}
+                {/* La dernière série n'a pas de suivante : rien à apparier. */}
+                {index < selection.length - 1 && (
+                  <label className="apparie">
+                    <input
+                      type="checkbox"
+                      checked={apparies[index] ?? false}
+                      onChange={(e) => marquerApparie(index, e.target.checked)}
+                    />
+                    saisie avec la suivante
+                  </label>
+                )}
                 <button
                   type="button"
                   className="retirer"
-                  onClick={() => setSelection(selection.filter((_, i) => i !== index))}
+                  onClick={() => retirerSerie(index)}
                   aria-label={`Retirer la série ${index + 1}`}
                 >
                   ×
@@ -339,6 +383,13 @@ function FormulaireDiscipline({
             );
           })}
         </ol>
+        {selection.length > 1 && (
+          <span className="aide">
+            Deux séries cochées ensemble se saisissent d’un seul geste sur le téléphone : une seule
+            pastille, les coups des deux séries à la suite. Chaque série reste comptée pour
+            elle-même.
+          </span>
+        )}
 
         <EditeurPhases
           phases={phases}

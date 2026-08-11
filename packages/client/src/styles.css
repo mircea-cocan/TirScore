@@ -75,6 +75,21 @@ body {
   border-color: var(--erreur);
 }
 
+/* Mode autonome : l'appareil travaille sur sa propre base, sans le serveur du club.
+   Se confondre entre les deux ferait croire à l'opérateur que sa saisie part au club — d'où une
+   pastille pleine plutôt que cerclée, et un liseré permanent en tête de page. */
+.etat.autonome-actif {
+  color: var(--fond);
+  background: var(--ambre);
+  border-color: var(--ambre);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.application.autonome {
+  border-top: 3px solid var(--ambre);
+}
+
 .onglets {
   display: flex;
   flex-wrap: wrap;
@@ -229,6 +244,21 @@ button.fantome {
 
 .resultats .total {
   font-weight: 700;
+}
+
+/* Le total global est ce qu'on cherche en premier : il se lit en grand, dans le vert des repères
+   « acquis » (marqueur actif, séries faites), et se détache des colonnes de détail par un filet
+   vertical. L'accent reste au provisoire — série et phase en cours. L'en-tête garde son habillage
+   commun. */
+.resultats .colonne-total {
+  border-left: 1px solid var(--trait);
+  border-right: 1px solid var(--trait);
+}
+
+.resultats td.colonne-total {
+  color: var(--succes);
+  font-weight: 700;
+  font-size: 1.25rem;
 }
 
 .resultats tr.ligne-cours td {
@@ -415,9 +445,9 @@ input[type='file'] {
   color: var(--accent);
 }
 
-/* La colonne de sous-total se distingue des colonnes de série sans crier. */
+/* La colonne de sous-total se distingue des colonnes de série par sa graisse seule : le fond est
+   réservé à la ligne en cours, et la mise en évidence au total global. */
 .resultats .colonne-phase {
-  background: color-mix(in srgb, var(--fond-actif) 55%, transparent);
   font-weight: 600;
 }
 
@@ -558,10 +588,22 @@ code {
 /* En-tête de page et boutons génériques */
 .entete-page {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+/*
+ * Dans l'en-tête, c'est la description qui se replie, jamais la rangée de boutons : sans cela, les
+ * deux rétrécissaient ensemble et l'écran au libellé le plus long (« Nouvelle compétition ») passait
+ * seul sur deux lignes. La base de 240px reste assez courte pour que les actions tiennent à côté sur
+ * un écran d'administration, et assez grande pour qu'elles passent dessous sur un téléphone.
+ */
+.titre-page {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .entete-page h2 {
@@ -702,11 +744,22 @@ button.danger:hover:not(:disabled) {
   font-family: inherit;
 }
 
+/* Texte d'accompagnement. Longtemps réservé aux champs de formulaire, il sert aussi de mode
+   d'emploi dans le corps d'une carte : la règle de base vaut donc partout. */
+.aide {
+  font-size: 0.8rem;
+  color: var(--texte-secondaire);
+}
+
 .champ .aide {
   display: block;
   margin-top: 4px;
-  font-size: 0.8rem;
-  color: var(--texte-secondaire);
+}
+
+ol.aide {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.6;
 }
 
 .grille-champs {
@@ -768,6 +821,22 @@ button.danger:hover:not(:disabled) {
   min-height: 28px;
   padding: 0 10px;
   color: var(--erreur);
+}
+
+/* « Saisie avec la suivante » : la case se range à droite, avant le bouton de retrait. */
+.enchainement .apparie {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--texte-secondaire);
+  font-size: 0.85rem;
+}
+
+.enchainement .apparie input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
 }
 
 .repetition {
@@ -840,23 +909,6 @@ button.danger:hover:not(:disabled) {
 .impact {
   margin: 0 0 8px;
   padding-left: 18px;
-}
-
-/* Étiquettes, postes, plan de match */
-.etiquettes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.etiquettes li {
-  padding: 4px 10px;
-  border: 1px solid var(--trait);
-  border-radius: 999px;
-  font-size: 0.9rem;
 }
 
 /* Plan des postes : une carte par poste, dans la feuille de match comme à la saisie. */

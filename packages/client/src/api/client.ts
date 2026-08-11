@@ -58,13 +58,36 @@ export class ErreurApi extends Error {
   }
 }
 
+/**
+ * Transport : ce qui porte l'appel jusqu'au moteur.
+ *
+ * En mode club, c'est `fetch` vers le Pi. En mode autonome, c'est le routeur local, qui résout la
+ * même table de routes sur la base SQLite embarquée et rend une `Response` de même forme. Toute la
+ * surface d'API ci-dessous, et les écrans qui l'utilisent, ignorent lequel des deux répond.
+ */
+export type Transport = (chemin: string, options?: RequestInit) => Promise<Response>;
+
+const transportReseau: Transport = (chemin, options) => fetch(`${BASE}${chemin}`, options);
+
+let transport: Transport = transportReseau;
+
+/** Bascule le client vers le moteur embarqué. */
+export function definirTransport(nouveau: Transport): void {
+  transport = nouveau;
+}
+
+/** Revient au serveur du club. */
+export function retablirTransportReseau(): void {
+  transport = transportReseau;
+}
+
 async function appeler<T>(chemin: string, options?: RequestInit): Promise<T> {
   // `Content-Type: application/json` ne s'annonce que s'il y a réellement un corps. Sur un DELETE
   // ou un POST sans corps, Fastify refuserait la requête : « Body cannot be empty when
   // content-type is set to application/json ».
   const aUnCorps = options?.body !== undefined && options.body !== null;
 
-  const reponse = await fetch(`${BASE}${chemin}`, {
+  const reponse = await transport(chemin, {
     ...options,
     headers: {
       ...(aUnCorps ? { 'Content-Type': 'application/json' } : {}),
@@ -118,7 +141,7 @@ export interface Tireur {
   nom: string;
   prenom: string;
   sexe: Sexe;
-  dateNaissance: string;
+  anneeNaissance: number;
   clubId: number;
   clubNom?: string;
 }
@@ -230,6 +253,8 @@ export interface EngagementDetail {
   departConfig: DepartConfig;
   series: SerieCalculee[];
   phases: PhaseCalculee[];
+  /** Séries à saisir ensemble (§6.2) : `[[1, 2], [3]]`. Une entrée par groupe, dans l'ordre de tir. */
+  groupesSaisie: number[][];
   /** Types de série de la discipline : portent le `scoringConfig` dont dérive le clavier. */
   typesSerie: TypeSerie[];
 }
@@ -239,6 +264,8 @@ export interface ReponseSoumission {
   version: number;
   total: number;
   complete: boolean;
+  /** Sous-totaux par phase recalculés : évite de relire tout l'engagement après chaque saisie. */
+  phases: PhaseCalculee[];
   serie: SerieCalculee | null;
 }
 

@@ -20,7 +20,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // Le réseau du club est fermé : rien à précharger depuis Internet.
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        // `wasm` n'est pas optionnel : c'est le moteur SQLite de l'application autonome. Sans lui
+        // dans le précache, l'application s'installe, puis refuse de démarrer loin du club — le
+        // seul endroit où elle sert.
+        globPatterns: ['**/*.{js,css,html,svg,woff2,wasm}'],
         // L'API n'est jamais servie depuis le cache : les scores doivent être frais.
         navigateFallbackDenylist: [/^\/api\//],
       },
@@ -50,8 +53,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      // Le moteur de score est consommé depuis les sources : typage et HMR immédiats.
+      // Le moteur de score et le noyau sont consommés depuis les sources : typage et HMR immédiats.
       '@tirscore/shared': fileURLToPath(new URL('../shared/src/index.ts', import.meta.url)),
+      '@tirscore/noyau': fileURLToPath(new URL('../noyau/src/index.ts', import.meta.url)),
     },
   },
   server: {

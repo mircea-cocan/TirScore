@@ -1,7 +1,12 @@
 import { valeursSaisissables, type ScoringConfig } from '@tirscore/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { api, type EngagementDetail, type LigneTableauDeBord } from '../api/client.js';
+import {
+  api,
+  type EngagementDetail,
+  type LigneTableauDeBord,
+  type ReponseSoumission,
+} from '../api/client.js';
 import { envoyerSerie } from '../api/file-attente.js';
 import { ChampNombre, MessageErreur } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
@@ -175,76 +180,175 @@ function aSaisir(ligne: LigneTableauDeBord): string {
   return `${ligne.total} · série ${prochaine.ordre} à saisir`;
 }
 
+/** Une série du groupe en cours de saisie, telle que l'écran la tient avant enregistrement. */
+interface SerieLocale {
+  ordre: number;
+  valeurs: Array<number | null>;
+  temps: number | null;
+}
+
+/** Délai de repli d'une salve de taps en un seul envoi. */
+const DELAI_ENREGISTREMENT = 500;
+
 function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetour: () => void }) {
   const [engagement, setEngagement] = useState<EngagementDetail | null>(null);
-  const [ordreSerie, setOrdreSerie] = useState(1);
-  const [saisie, setSaisie] = useState<Array<number | null>>([]);
-  const [temps, setTemps] = useState<number | null>(null);
+  const [groupe, setGroupe] = useState<SerieLocale[]>([]);
   const [etat, setEtat] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+
+  /*
+   * L'enregistrement est automatique et différé : au moment où il part, l'état React de la frappe
+   * qui l'a déclenché n'est pas encore rendu. Ces références portent donc la version fraîche de ce
+   * que l'envoi doit lire — le groupe saisi, le jeton de version, les séries restant à écrire.
+   */
+  const groupeRef = useRef<SerieLocale[]>([]);
+  const versionRef = useRef(0);
+  const attenteRef = useRef(new Set<number>());
+  const minuterieRef = useRef<number | null>(null);
+  const envoiEnCoursRef = useRef(false);
 
   function ouvrir(ordreVise?: number) {
     api.engagements
       .lire(engagementId)
       .then((detail) => {
         setEngagement(detail);
+        versionRef.current = detail.version;
         setErreur(null);
         const ordre =
           ordreVise ?? (detail.series.find((s) => !s.complete) ?? detail.series[0])?.ordre ?? 1;
-        appliquer(detail, ordre);
+        appliquer(detail, groupeDe(detail, ordre));
       })
       .catch((e: unknown) => setErreur(messageDErreur(e)));
   }
 
   useEffect(ouvrir, [engagementId]);
 
-  function appliquer(detail: EngagementDetail, ordre: number) {
-    const serie = detail.series.find((s) => s.ordre === ordre);
-    setOrdreSerie(ordre);
-    setSaisie(serie ? serie.coups.map((c) => c.valeur) : []);
-    setTemps(serie?.temps ?? null);
+  // Dernière frappe non encore partie : la vider en quittant le poste, sinon elle serait perdue.
+  useEffect(() => () => void vider(), [engagementId]);
+
+  function appliquer(detail: EngagementDetail, ordres: number[]) {
+    const local = ordres.flatMap((ordre) => {
+      const serie = detail.series.find((s) => s.ordre === ordre);
+      return serie
+        ? [{ ordre, valeurs: serie.coups.map((c) => c.valeur), temps: serie.temps }]
+        : [];
+    });
+    groupeRef.current = local;
+    setGroupe(local);
     setEtat(null);
   }
 
-  async function valider() {
-    if (!engagement) return;
-    setEtat('Envoi…');
-    setErreur(null);
+  /** Le groupe qui contient cette série ; la série seule si la discipline n'apparie rien. */
+  function groupeDe(detail: EngagementDetail, ordre: number): number[] {
+    return detail.groupesSaisie.find((g) => g.includes(ordre)) ?? [ordre];
+  }
+
+  function modifier(ordre: number, champs: Partial<SerieLocale>) {
+    const suivant = groupeRef.current.map((s) => (s.ordre === ordre ? { ...s, ...champs } : s));
+    groupeRef.current = suivant;
+    setGroupe(suivant);
+    planifier(ordre);
+  }
+
+  /** Note la série à écrire et repousse l'envoi : une salve de taps ne fait qu'une requête. */
+  function planifier(ordre: number) {
+    attenteRef.current.add(ordre);
+    setEtat('Enregistrement…');
+    if (minuterieRef.current !== null) window.clearTimeout(minuterieRef.current);
+    minuterieRef.current = window.setTimeout(() => void vider(), DELAI_ENREGISTREMENT);
+  }
+
+  /**
+   * Écrit les séries en attente, une à la fois.
+   *
+   * La sérialisation n'est pas un détail : chaque écriture incrémente le jeton de version, et deux
+   * envois simultanés partiraient avec le même jeton — le second serait refusé en conflit (§6.3).
+   */
+  async function vider() {
+    if (minuterieRef.current !== null) {
+      window.clearTimeout(minuterieRef.current);
+      minuterieRef.current = null;
+    }
+    if (envoiEnCoursRef.current) return; // l'envoi en cours reprendra la suite en terminant
+    const ordres = [...attenteRef.current];
+    if (ordres.length === 0) return;
+    attenteRef.current.clear();
+    envoiEnCoursRef.current = true;
+
     try {
-      const { confirmee } = await envoyerSerie(engagement.id, ordreSerie, {
-        valeurs: saisie,
-        temps,
-        version: engagement.version,
-      });
-      if (confirmee) {
-        setEtat('Série enregistrée');
-        ouvrir(ordreSerie);
-      } else {
-        setEtat('Série en attente — elle sera renvoyée à la reconnexion');
+      for (const ordre of ordres) {
+        const serie = groupeRef.current.find((s) => s.ordre === ordre);
+        if (!serie) continue;
+        const { confirmee, reponse } = await envoyerSerie(engagementId, ordre, {
+          valeurs: serie.valeurs,
+          temps: serie.temps,
+          version: versionRef.current,
+        });
+        if (confirmee && reponse) {
+          versionRef.current = reponse.version;
+          absorber(reponse);
+          setEtat('Enregistré');
+        } else {
+          setEtat('En attente — renvoi à la reconnexion');
+        }
       }
+      setErreur(null);
     } catch (e: unknown) {
       setEtat(null);
       setErreur(messageDErreur(e));
+    } finally {
+      envoiEnCoursRef.current = false;
+      // Des frappes sont arrivées pendant l'envoi : les écrire à leur tour.
+      if (attenteRef.current.size > 0) void vider();
     }
   }
 
-  if (!engagement) return <Chargement />;
+  /** Reprend les totaux recalculés par le serveur, sans relire tout l'engagement. */
+  function absorber(reponse: ReponseSoumission) {
+    setEngagement((precedent) =>
+      precedent === null
+        ? precedent
+        : {
+            ...precedent,
+            version: reponse.version,
+            total: reponse.total,
+            complete: reponse.complete,
+            phases: reponse.phases,
+            series: reponse.serie
+              ? precedent.series.map((s) => (s.ordre === reponse.serie!.ordre ? reponse.serie! : s))
+              : precedent.series,
+          },
+    );
+  }
 
-  const serieCourante = engagement.series.find((s) => s.ordre === ordreSerie) ?? null;
-  const typeCourant = serieCourante
-    ? (engagement.typesSerie.find((t) => t.id === serieCourante.typeSerieId) ?? null)
-    : null;
-  const complete = saisie.length > 0 && saisie.every((v) => v !== null);
+  function revenir() {
+    void vider();
+    onRetour();
+  }
+
+  if (!engagement) return <Chargement />;
+  if (groupe.length === 0) return <EtatVide message="Cet engagement n’a aucune série." />;
+
+  const ordres = groupe.map((s) => s.ordre);
+  const seriesCalculees = ordres.flatMap(
+    (ordre) => engagement.series.find((s) => s.ordre === ordre) ?? [],
+  );
+  const noms = [...new Set(seriesCalculees.map((s) => s.nom))].join(' · ');
   // Sous-total de la phase en cours : ce que l'opérateur annonce au tireur en fin de groupe.
-  const phaseCourante = engagement.phases.find((p) => p.ordresSeries.includes(ordreSerie)) ?? null;
+  const phaseCourante = engagement.phases.find((p) => p.ordresSeries.includes(ordres[0]!)) ?? null;
+
+  function typeDe(ordre: number) {
+    const serie = engagement?.series.find((s) => s.ordre === ordre);
+    return engagement?.typesSerie.find((t) => t.id === serie?.typeSerieId) ?? null;
+  }
 
   return (
-    <Page titre={`Série ${ordreSerie} sur ${engagement.series.length}`}>
+    <Page titre={`${libelleGroupe(ordres, 'Série', 'Séries')} sur ${engagement.series.length}`}>
       <div className="fil">
-        <button type="button" className="fantome" onClick={onRetour}>
+        <button type="button" className="fantome" onClick={revenir}>
           ‹ Postes
         </button>
-        <b>{serieCourante?.nom}</b>
+        <b>{noms}</b>
         {phaseCourante && (
           <span className="etiquette-phase">
             {phaseCourante.nom} · {phaseCourante.total} pts
@@ -255,44 +359,57 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
 
       <MessageErreur message={erreur} />
 
-      {serieCourante && (
-        <Carte>
-          <NavigationSeries
-            engagement={engagement}
-            ordreCourant={ordreSerie}
-            onChoisir={(ordre) => appliquer(engagement, ordre)}
-          />
+      <Carte>
+        <NavigationSeries
+          engagement={engagement}
+          ordresCourants={ordres}
+          onChoisir={(choisis) => {
+            void vider();
+            appliquer(engagement, choisis);
+          }}
+        />
 
-          <ClavierSerie
-            scoringConfig={typeCourant?.scoringConfig ?? null}
-            saisie={saisie}
-            onChange={setSaisie}
-          />
+        {/* Remonter le clavier à chaque changement de groupe replace le curseur au premier coup. */}
+        <ClavierSerie
+          key={ordres.join('-')}
+          groupe={groupe}
+          typeDe={typeDe}
+          onPoser={(ordre, index, valeur) => {
+            const serie = groupeRef.current.find((s) => s.ordre === ordre);
+            if (!serie) return;
+            const valeurs = [...serie.valeurs];
+            valeurs[index] = valeur;
+            modifier(ordre, { valeurs });
+          }}
+        />
 
-          {typeCourant?.scoringConfig.tempsRequis && (
+        {groupe.map((serie) =>
+          typeDe(serie.ordre)?.scoringConfig.tempsRequis ? (
             <ChampNombre
-              libelle="Temps de la série (s)"
-              valeur={temps}
-              onChange={setTemps}
+              key={serie.ordre}
+              libelle={
+                groupe.length > 1 ? `Temps de la série ${serie.ordre} (s)` : 'Temps de la série (s)'
+              }
+              valeur={serie.temps}
+              onChange={(temps) => modifier(serie.ordre, { temps })}
               min={0}
               pas={0.01}
               aide="Le score est points ÷ temps"
             />
-          )}
+          ) : null,
+        )}
 
-          <button
-            type="button"
-            className="valider"
-            onClick={() => void valider()}
-            disabled={saisie.length === 0}
-          >
-            {complete ? 'Valider la série' : 'Enregistrer la saisie partielle'}
-          </button>
-          {etat && <p className="etat-envoi">{etat}</p>}
-        </Carte>
-      )}
+        {etat && <p className="etat-envoi">{etat}</p>}
+      </Carte>
     </Page>
   );
+}
+
+/** `1` pour une série seule, `1–2` pour une paire. */
+function libelleGroupe(ordres: number[], singulier = '', pluriel = ''): string {
+  const nombres = ordres.join('–');
+  const prefixe = ordres.length > 1 ? pluriel : singulier;
+  return prefixe ? `${prefixe} ${nombres}` : nombres;
 }
 
 /**
@@ -301,29 +418,33 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
  */
 function NavigationSeries({
   engagement,
-  ordreCourant,
+  ordresCourants,
   onChoisir,
 }: {
   engagement: EngagementDetail;
-  ordreCourant: number;
-  onChoisir: (ordre: number) => void;
+  ordresCourants: number[];
+  onChoisir: (ordres: number[]) => void;
 }) {
-  const puce = (ordre: number) => {
-    const serie = engagement.series.find((s) => s.ordre === ordre)!;
+  const courant = ordresCourants.join('-');
+
+  const puce = (ordres: number[]) => {
+    const series = ordres.flatMap((o) => engagement.series.find((s) => s.ordre === o) ?? []);
+    const faite = series.length > 0 && series.every((s) => s.complete);
+    const cle = ordres.join('-');
     return (
       <button
-        key={ordre}
+        key={cle}
         type="button"
-        className={ordre === ordreCourant ? 'puce actif' : serie.complete ? 'puce faite' : 'puce'}
-        onClick={() => onChoisir(ordre)}
+        className={cle === courant ? 'puce actif' : faite ? 'puce faite' : 'puce'}
+        onClick={() => onChoisir(ordres)}
       >
-        {ordre}
+        {libelleGroupe(ordres)}
       </button>
     );
   };
 
   if (engagement.phases.length === 0) {
-    return <nav className="series">{engagement.series.map((s) => puce(s.ordre))}</nav>;
+    return <nav className="series">{engagement.groupesSaisie.map(puce)}</nav>;
   }
 
   return (
@@ -337,7 +458,12 @@ function NavigationSeries({
               {phase.complete ? '' : '…'}
             </span>
           </div>
-          <nav className="series">{phase.ordresSeries.map(puce)}</nav>
+          {/* Un groupe se range dans la phase de sa première série, même s'il la déborde. */}
+          <nav className="series">
+            {engagement.groupesSaisie
+              .filter((ordres) => phase.ordresSeries.includes(ordres[0]!))
+              .map(puce)}
+          </nav>
         </div>
       ))}
     </div>
@@ -347,42 +473,61 @@ function NavigationSeries({
 /**
  * Clavier de valeurs dérivé du type de série : les valeurs proposées sont exactement celles que le
  * `scoringConfig` autorise. Aucune règle de saisie n'est réécrite ici.
+ *
+ * Le curseur court sur **tout le groupe** : sur une paire, l'avance automatique franchit la
+ * frontière entre les deux séries sans geste supplémentaire. Le composant est remonté à chaque
+ * changement de groupe, ce qui replace le curseur sur le premier coup.
  */
 function ClavierSerie({
-  scoringConfig,
-  saisie,
-  onChange,
+  groupe,
+  typeDe,
+  onPoser,
 }: {
-  scoringConfig: ScoringConfig | null;
-  saisie: Array<number | null>;
-  onChange: (valeurs: Array<number | null>) => void;
+  groupe: SerieLocale[];
+  typeDe: (ordre: number) => { scoringConfig: ScoringConfig } | null;
+  onPoser: (ordre: number, index: number, valeur: number | null) => void;
 }) {
+  // Les coups des séries du groupe mis bout à bout : le curseur ne connaît que cette suite.
+  const emplacements = groupe.flatMap((serie) =>
+    serie.valeurs.map((valeur, index) => ({ ordre: serie.ordre, index, valeur })),
+  );
   const [coupActif, setCoupActif] = useState(0);
+  const actif = emplacements[coupActif];
+  const scoringConfig = actif ? (typeDe(actif.ordre)?.scoringConfig ?? null) : null;
   const valeurs = scoringConfig ? valeursSaisissables(scoringConfig.valeurs) : null;
 
   function poser(valeur: number | null) {
-    const copie = [...saisie];
-    copie[coupActif] = valeur;
-    onChange(copie);
+    if (!actif) return;
+    onPoser(actif.ordre, actif.index, valeur);
     // La saisie avance seule : l'opérateur enchaîne les coups sans lever le pouce.
-    setCoupActif((precedent) => Math.min(precedent + 1, saisie.length - 1));
+    setCoupActif((precedent) => Math.min(precedent + 1, emplacements.length - 1));
   }
 
+  let debut = 0;
   return (
     <>
-      <ol className="coups">
-        {saisie.map((valeur, index) => (
-          <li key={index}>
-            <button
-              type="button"
-              className={index === coupActif ? 'coup actif' : 'coup'}
-              onClick={() => setCoupActif(index)}
-            >
-              {valeur ?? '·'}
-            </button>
-          </li>
-        ))}
-      </ol>
+      {groupe.map((serie) => {
+        const decalage = debut;
+        debut += serie.valeurs.length;
+        return (
+          <div key={serie.ordre}>
+            {groupe.length > 1 && <span className="aide">Série {serie.ordre}</span>}
+            <ol className="coups">
+              {serie.valeurs.map((valeur, index) => (
+                <li key={index}>
+                  <button
+                    type="button"
+                    className={decalage + index === coupActif ? 'coup actif' : 'coup'}
+                    onClick={() => setCoupActif(decalage + index)}
+                  >
+                    {valeur ?? '·'}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      })}
 
       <div className="clavier">
         {valeurs === null ? (

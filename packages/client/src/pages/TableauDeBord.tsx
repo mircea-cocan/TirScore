@@ -193,23 +193,23 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
             <thead>
               <tr>
                 <th>Rang</th>
-                <th>Poste</th>
                 <th>Tireur</th>
-                <th>Avancement</th>
-                {Array.from({ length: nbSeries }, (_, i) => (
-                  <th key={i} className="num">
-                    S{i + 1}
-                  </th>
-                ))}
+                <th className="num colonne-total">Total</th>
                 {/* Sous-totaux par phase (§9) : « précision » puis « vitesse », par exemple. */}
                 {phases.map((phase) => (
                   <th key={phase.ordre} className="num colonne-phase">
                     {phase.nom}
                   </th>
                 ))}
-                <th className="num">Total</th>
+                <th>Avancement</th>
+                {Array.from({ length: nbSeries }, (_, i) => (
+                  <th key={i} className="num">
+                    S{i + 1}
+                  </th>
+                ))}
                 <th className="num">10</th>
                 <th className="num">Mouches</th>
+                <th>Poste</th>
               </tr>
             </thead>
             <tbody>
@@ -260,30 +260,11 @@ function LigneTireur({
   return (
     <tr className={enCours ? 'ligne-cours' : undefined}>
       <td className="rang">{ligne.rang ?? '—'}</td>
-      <td className="num">{ligne.posteNumero}</td>
       <td>
         {ligne.tireur.nom} {ligne.tireur.prenom}
         <span className="sourdine"> · {ligne.clubNom}</span>
       </td>
-      <td>
-        <Avancement series={ligne.series} />
-      </td>
-      {Array.from({ length: nbSeries }, (_, i) => {
-        const serie = ligne.series.find((s) => s.ordre === i + 1);
-        if (!serie || !serie.entame) {
-          return (
-            <td key={i} className="num serie-vide">
-              ·
-            </td>
-          );
-        }
-        return (
-          <td key={i} className={serie.complete ? 'num' : 'num serie-cours'}>
-            {serie.total}
-            {serie.complete ? '' : '…'}
-          </td>
-        );
-      })}
+      <td className="num colonne-total">{ligne.total}</td>
       {phases.map((colonne) => {
         const phase = ligne.phases.find((p) => p.ordre === colonne.ordre);
         if (!phase || phase.nbSeriesCompletes === 0) {
@@ -304,9 +285,28 @@ function LigneTireur({
           </td>
         );
       })}
-      <td className="num total">{ligne.total}</td>
+      <td>
+        <Avancement series={ligne.series} />
+      </td>
+      {Array.from({ length: nbSeries }, (_, i) => {
+        const serie = ligne.series.find((s) => s.ordre === i + 1);
+        if (!serie || !serie.entame) {
+          return (
+            <td key={i} className="num serie-vide">
+              ·
+            </td>
+          );
+        }
+        return (
+          <td key={i} className={serie.complete ? 'num' : 'num serie-cours'}>
+            {serie.total}
+            {serie.complete ? '' : '…'}
+          </td>
+        );
+      })}
       <td className="num">{ligne.nbDix}</td>
       <td className="num">{ligne.nbMouches}</td>
+      <td className="num">{ligne.posteNumero}</td>
     </tr>
   );
 }

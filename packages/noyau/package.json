@@ -1,0 +1,33 @@
+{
+  "name": "@tirscore/noyau",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Noyau TirScore — schéma de base, migrations et services métier, indépendants du pilote SQLite et du transport",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./drizzle/*": "./drizzle/*"
+  },
+  "files": [
+    "dist",
+    "drizzle"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "typecheck": "tsc -b --noEmit false",
+    "db:generate": "drizzle-kit generate",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@tirscore/shared": "*",
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.10"
+  }
+}

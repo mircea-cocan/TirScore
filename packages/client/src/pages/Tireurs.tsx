@@ -5,6 +5,7 @@ import { BoutonSuppression } from '../composants/BoutonSuppression.js';
 import { EchangeTireurs } from '../composants/ImportExport.js';
 import {
   BarreActions,
+  ChampNombre,
   ChampSelection,
   ChampTexte,
   MessageErreur,
@@ -16,7 +17,7 @@ const ANNEE_COURANTE = new Date().getFullYear();
 
 /**
  * Tireurs, identifiés par leur licence.
- * La catégorie affichée est **dérivée** de la date de naissance : elle n'est jamais stockée (§4.2).
+ * La catégorie affichée est **dérivée** de l'année de naissance : elle n'est jamais stockée (§4.2).
  */
 export function Tireurs() {
   const tireurs = useChargement(() => api.tireurs.lister());
@@ -38,19 +39,20 @@ export function Tireurs() {
       description={`Catégories d’âge calculées pour l’année ${ANNEE_COURANTE}.`}
       action={
         <div className="colonne-actions">
+          <button
+            type="button"
+            className="principal"
+            onClick={() => setEdite('nouveau')}
+            disabled={listeClubs.length === 0}
+          >
+            Nouveau tireur
+          </button>
           <EchangeTireurs
             onImporte={() => {
               tireurs.recharger();
               clubs.recharger();
             }}
           />
-          <button
-            type="button"
-            onClick={() => setEdite('nouveau')}
-            disabled={listeClubs.length === 0}
-          >
-            Nouveau tireur
-          </button>
         </div>
       }
     >
@@ -123,7 +125,7 @@ export function Tireurs() {
 
 function categorieLisible(tireur: Tireur): string {
   try {
-    const tranche = trancheAge(tireur.dateNaissance, ANNEE_COURANTE);
+    const tranche = trancheAge(tireur.anneeNaissance, ANNEE_COURANTE);
     return `${tireur.sexe === 'F' ? 'Dame' : 'Homme'} ${tranche.libelle}`;
   } catch {
     return '—';
@@ -145,17 +147,23 @@ function FormulaireTireur({
   const [nom, setNom] = useState(tireur?.nom ?? '');
   const [prenom, setPrenom] = useState(tireur?.prenom ?? '');
   const [sexe, setSexe] = useState<Sexe>(tireur?.sexe ?? 'H');
-  const [dateNaissance, setDateNaissance] = useState(tireur?.dateNaissance ?? '');
+  const [anneeNaissance, setAnneeNaissance] = useState<number | null>(
+    tireur?.anneeNaissance ?? null,
+  );
   const [clubId, setClubId] = useState<number>(tireur?.clubId ?? clubs[0]?.id ?? 0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
 
   async function enregistrer(evenement: FormEvent) {
     evenement.preventDefault();
+    if (anneeNaissance === null) {
+      setErreur('L’année de naissance est obligatoire.');
+      return;
+    }
     setEnCours(true);
     setErreur(null);
     try {
-      const payload = { licence, nom, prenom, sexe, dateNaissance, clubId };
+      const payload = { licence, nom, prenom, sexe, anneeNaissance, clubId };
       if (tireur) await api.tireurs.modifier(tireur.id, payload);
       else await api.tireurs.creer(payload);
       onTermine();
@@ -188,11 +196,12 @@ function FormulaireTireur({
             ]}
             onChange={setSexe}
           />
-          <ChampTexte
-            libelle="Date de naissance"
-            type="date"
-            valeur={dateNaissance}
-            onChange={setDateNaissance}
+          <ChampNombre
+            libelle="Année de naissance"
+            valeur={anneeNaissance}
+            onChange={setAnneeNaissance}
+            min={1900}
+            max={ANNEE_COURANTE}
             requis
             aide="La catégorie d’âge en découle, elle n’est jamais stockée"
           />

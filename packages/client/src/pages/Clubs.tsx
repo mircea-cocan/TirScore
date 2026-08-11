@@ -19,11 +19,11 @@ export function Clubs() {
       description="Le club d’appartenance des tireurs, y compris les invités des compétitions ouvertes."
       action={
         <div className="colonne-actions">
-          {/* Même document que l'écran Tireurs : les clubs n'y voyagent pas seuls. */}
-          <EchangeTireurs onImporte={recharger} />
-          <button type="button" onClick={() => setEdite('nouveau')}>
+          <button type="button" className="principal" onClick={() => setEdite('nouveau')}>
             Nouveau club
           </button>
+          {/* Même document que l'écran Tireurs : les clubs n'y voyagent pas seuls. */}
+          <EchangeTireurs onImporte={recharger} />
         </div>
       }
     >

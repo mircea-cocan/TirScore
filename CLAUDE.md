@@ -15,8 +15,9 @@ Les commentaires du code renvoient aux sections (`§5.3`, `§6.3`…). Garder ce
 - **La structure de séries et de coups est générée** depuis la discipline, jamais saisie. La phase
   d'une série est un **instantané** pris à ce moment-là : redécouper une discipline ne rejoue pas
   les engagements existants.
-- **La catégorie d'âge n'est jamais stockée** : elle se dérive de `date_naissance` et de l'année de
-  référence de la compétition.
+- **La catégorie d'âge n'est jamais stockée** : elle se dérive de `annee_naissance` et de l'année de
+  référence de la compétition. Le tireur ne porte que son **millésime** — l'âge sportif est une
+  différence d'années, le jour et le mois ne servent à rien.
 - **Un tireur n'a qu'un engagement par match**, sa discipline doit être proposée par le match, et
   son poste appartenir au stand du match.
 - **Aucune adresse IP en dur** : les clients joignent le serveur par `tirscore.local`.

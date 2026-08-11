@@ -107,7 +107,7 @@ Clés primaires techniques `id`. Les colonnes `*_config` sont stockées en **JSO
 
 **club** — `id`, `nom`, `affiliation` (n° FFTir).
 
-**tireur** — `id`, `licence` (unique, identifiant métier), `nom`, `prenom`, `sexe`, `date_naissance` (l'âge/la catégorie est **dérivé**, jamais figé), `club_id` → club (un tireur extérieur = simple rattachement à un autre club).
+**tireur** — `id`, `licence` (unique, identifiant métier), `nom`, `prenom`, `sexe`, `annee_naissance` (millésime seul : l'âge sportif est une différence d'années, donc l'âge/la catégorie est **dérivé**, jamais figé), `club_id` → club (un tireur extérieur = simple rattachement à un autre club).
 
 **competition** — `id`, `nom`, `type` (`interne` | `interclub`), `annee`, `classement_config` (JSON : axes de catégorie sexe/âge, fonction d'agrégation « N meilleurs matchs + opération », seuil N).
 
@@ -179,7 +179,7 @@ Un classement se calcule pour un couple **(compétition, discipline)** en agrég
 
 - **Agrégation** : N meilleurs matchs + opération (somme, moyenne…).
 - **Seuil** : le même N sert de seuil minimal de participations ; en dessous, tireur **non classé** (« NC »), affiché en bas.
-- **Catégories** : filtrage/regroupement par les axes actifs (sexe et/ou âge), l'âge étant dérivé de `date_naissance` à la date de référence de la compétition.
+- **Catégories** : filtrage/regroupement par les axes actifs (sexe et/ou âge), l'âge étant dérivé de `annee_naissance` et de l'année de référence de la compétition.
 - **Départage** : critères ordonnés de `depart_config`.
 
 ---
@@ -244,7 +244,7 @@ La règle qui garde tout souple : **traiter le réseau comme une couche séparé
 
 - **Localisation du `temps` pour le hit factor** : placé ici au niveau `serie`. Si une « phase » (précision puis vitesse) doit porter un temps global, introduire un regroupement de séries. À confirmer selon les règles TSV visées.
 - **Sous-totaux par « phase »** (confort d'affichage) : aujourd'hui absorbés par la suite de types de série ; à matérialiser seulement si le besoin apparaît.
-- **Table exacte des tranches d'âge FFTir** : à intégrer au moment du développement (elle évolue avec les règlements) ; le calcul dérive de `date_naissance`.
+- **Table exacte des tranches d'âge FFTir** : à intégrer au moment du développement (elle évolue avec les règlements) ; le calcul dérive de `annee_naissance`.
 - **Classements par équipe** : non prévus ; le modèle reste compatible avec un ajout ultérieur.
 - **Règle d'agrégation par discipline plutôt que par compétition** : extension possible si une compétition doit un jour mélanger deux règles.
 - **Détail du barème par famille** : à préciser type de série par type de série dans `scoring_config`.

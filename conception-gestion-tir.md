@@ -27,7 +27,7 @@ Le club d'appartenance d'un tireur. Conservé comme entité pour identifier les 
 
 ### Tireur
 Une personne qui tire. Identifié par sa licence.
-- `n° de licence`, `nom`, `prénom`, `sexe`, `date de naissance`
+- `n° de licence`, `nom`, `prénom`, `sexe`, `année de naissance`
 - rattaché à un **Club**
 - La **catégorie d'âge** (poussin, benjamin, … vétéran) n'est pas stockée : elle se **calcule** à partir de l'année de naissance et de l'année de référence de la compétition.
 
@@ -118,7 +118,7 @@ Un impact. Seule donnée réellement saisie.
 - Les non classés (**NC**) ne sont pas supprimés : leurs matchs et scores restent enregistrés, ils sont simplement affichés en bas du classement avec la mention « NC ».
 
 ### Catégorie d'âge
-- Non stockée : dérivée de la date de naissance du tireur et de l'année de référence de la compétition, via une table de tranches d'âge (règlement FFTir).
+- Non stockée : dérivée de l'année de naissance du tireur et de l'année de référence de la compétition, via une table de tranches d'âge (règlement FFTir).
 
 ### Structure et saisie d'un match
 - La structure d'un match (ses séries et le nombre de coups par série) se **génère automatiquement** à partir de la discipline de l'engagement : discipline → suite de types de série → séries → emplacements de coups.
@@ -176,7 +176,7 @@ erDiagram
         string licence
         string nom
         string sexe
-        date naissance
+        int annee_naissance
     }
     COMPETITION {
         string nom

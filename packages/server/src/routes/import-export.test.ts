@@ -271,7 +271,7 @@ describe('export et import des tireurs', () => {
   interface DocumentTireurs {
     format: string;
     clubs: Array<{ nom: string; affiliation: string | null }>;
-    tireurs: Array<{ licence: string; nom: string; club: string; dateNaissance: string }>;
+    tireurs: Array<{ licence: string; nom: string; club: string; anneeNaissance: number }>;
   }
 
   async function exporterTireurs(): Promise<DocumentTireurs> {
@@ -323,7 +323,7 @@ describe('export et import des tireurs', () => {
               nom: 'Fabre',
               prenom: 'Léa',
               sexe: 'F',
-              dateNaissance: '1998-03-21',
+              anneeNaissance: 1998,
               club: 'Tir Club des Coteaux',
             },
           ],
@@ -398,7 +398,7 @@ describe('export et import des tireurs', () => {
               nom: 'Sansclub',
               prenom: 'Jean',
               sexe: 'H',
-              dateNaissance: '1990-01-01',
+              anneeNaissance: 1990,
               club: 'Club fantôme',
             },
           ],
@@ -416,7 +416,7 @@ describe('export et import des tireurs', () => {
       nom: 'Doublon',
       prenom: 'Jean',
       sexe: 'H',
-      dateNaissance: '1990-01-01',
+      anneeNaissance: 1990,
       club: 'Stand de tir du Val',
     };
 
@@ -432,7 +432,7 @@ describe('export et import des tireurs', () => {
     expect((reponse.json() as { message: string }).message).toMatch(/Licences en double/);
   });
 
-  it('refuse une date de naissance mal formée', async () => {
+  it('refuse une année de naissance hors bornes', async () => {
     const reponse = await app.inject({
       method: 'POST',
       url: '/api/configuration/tireurs/import',
@@ -444,10 +444,10 @@ describe('export et import des tireurs', () => {
           tireurs: [
             {
               licence: '00778899',
-              nom: 'Datefausse',
+              nom: 'Anneefausse',
               prenom: 'Paul',
               sexe: 'H',
-              dateNaissance: '21/03/1998',
+              anneeNaissance: 1830,
               club: 'Stand de tir du Val',
             },
           ],
@@ -456,7 +456,7 @@ describe('export et import des tireurs', () => {
     });
 
     expect(reponse.statusCode).toBe(400);
-    expect((reponse.json() as { message: string }).message).toMatch(/YYYY-MM-DD/);
+    expect((reponse.json() as { message: string }).message).toMatch(/entre 1900 et 2100/);
   });
 
   it('n’écrit rien en mode aperçu', async () => {
@@ -476,7 +476,7 @@ describe('export et import des tireurs', () => {
               nom: 'Aperçu',
               prenom: 'Marie',
               sexe: 'F',
-              dateNaissance: '1985-07-14',
+              anneeNaissance: 1985,
               club: 'Stand de tir du Val',
             },
           ],

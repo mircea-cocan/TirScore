@@ -1,0 +1,55 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1785435997700,
+      "tag": "0000_perpetual_golden_guardian",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1785443544802,
+      "tag": "0001_lively_wasp",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1785541789589,
+      "tag": "0002_sparkling_jubilee",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1785602817519,
+      "tag": "0003_sparkling_unus",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1785772628667,
+      "tag": "0004_dark_agent_zero",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1785772649272,
+      "tag": "0005_plain_elektra",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1786219378130,
+      "tag": "0006_harsh_kinsey_walden",
+      "breakpoints": true
+    }
+  ]
+}

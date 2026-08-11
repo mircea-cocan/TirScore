@@ -28,8 +28,8 @@ export interface Tireur {
   nom: string;
   prenom: string;
   sexe: Sexe;
-  /** ISO `YYYY-MM-DD`. L'âge et la catégorie en sont dérivés, jamais figés. */
-  dateNaissance: string;
+  /** Millésime. L'âge et la catégorie en sont dérivés, jamais figés. */
+  anneeNaissance: number;
   clubId: number;
 }
 
@@ -77,7 +77,13 @@ export interface Phase {
 
 /** Une discipline enchaîne des types de série, dans un ordre déterminé. */
 export interface DisciplineComplete extends Discipline {
-  typesSerie: Array<{ ordre: number; typeSerie: TypeSerie; phase: Phase | null }>;
+  typesSerie: Array<{
+    ordre: number;
+    typeSerie: TypeSerie;
+    phase: Phase | null;
+    /** Cette série se saisit avec la suivante (§6.2) — voir `groupesDeSaisie`. */
+    apparieSuivante: boolean;
+  }>;
 }
 
 // ---------------------------------------------------------------------------
