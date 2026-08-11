@@ -18,7 +18,7 @@ Ce que cela débloque : un interclub chez un autre club, un pas de tir extérieu
 |---|---|
 | Forme | PWA hors-ligne complète d'abord, emballage APK (Capacitor) ensuite si besoin |
 | Appareils par match | **Un seul appareil maître** — pas de fusion multi-appareils |
-| Canaux de transfert | Fichier JSON, HTTP direct quand le Pi est joignable, QR pour l'appairage |
+| Canaux de transfert | Fichier JSON, et HTTP direct quand le Pi est joignable |
 | Référentiel hors ligne | **Création complète** : tireur, club, stand, discipline, type de série |
 
 ---
@@ -121,13 +121,17 @@ Le mode est choisi explicitement, mémorisé sur l'appareil, et **jamais deviné
 
 ### 4.5 Le transfert
 
-Écran dédié sous `/configuration`, servant dans les deux sens.
-
 **a. Fichier JSON — le socle.** Réutilise `tirscore.competition` sans le modifier. Sortant : document produit par `exporterCompetition`, téléchargé, partagé par l'intention Android. Entrant : lecture de fichier, **aperçu obligatoire**, puis import. Fonctionne sans aucun réseau commun.
 
-**b. HTTP direct — le confort au club.** Quand le Pi répond à `GET /api/sante`, un bouton pousse la compétition locale vers `POST /api/competitions/import`, ou tire un match par `GET /api/competitions/:id/export`. En mode autonome le transport est local : ce canal instancie **explicitement** un second client pointé sur le serveur. C'est voulu — un transfert est un geste conscient, pas un effet de bord.
+Ce canal n'a demandé aucun écran nouveau : le composant `ImportExport` passe par le client d'API, donc les écrans Compétitions, Disciplines, Stands et Tireurs échangent leurs documents contre le moteur embarqué sans une ligne à changer. C'est le premier dividende du choix « une application, deux transports ».
 
-**c. QR — appairage et pointeur, pas charge utile.** Un match de 20 tireurs à 60 coups représente plus de 1 200 valeurs, au-delà de ce qu'un QR transporte de façon fiable avec une caméra de téléphone. Le QR **désigne**, il ne transporte pas : le Pi affiche un QR portant son adresse et les identifiants de compétition et de match ; l'appareil le scanne et sait quoi tirer par le canal (b). C'est l'usage prévu au §6.2 du document technique, et il donne enfin un emploi à `GET /postes/:id/engagement-courant`.
+S'y ajoute une **sauvegarde de l'appareil** (`local/sauvegarde.ts`), sous forme de fichier `.sqlite` : le document d'échange transfère les *résultats*, celle-ci protège de ce qui n'a rien à voir avec le tir — un cache vidé, un appareil perdu. Le fichier est ouvert et reconnu avant d'être adopté, et la base remplacée reste disponible comme filet.
+
+**b. HTTP direct — le confort au club.** Écran « Appareil autonome », sous `/configuration`. Quand le Pi répond à `GET /api/sante`, un choix de compétition pousse l'archive locale vers `POST /api/competitions/import`, ou tire celle du club par `GET /api/competitions/:id/export`. En mode autonome le transport est local : ce canal (`local/transfert.ts`) s'adresse **explicitement** au serveur, sans passer par lui. C'est voulu — un transfert est un geste conscient, pas un effet de bord. La carte ne s'affiche pas si le serveur ne répond pas : proposer un bouton qui échouerait ne rendrait service à personne.
+
+**Le QR a été écarté après coup.** Il était prévu comme pointeur — le Pi affiche un code, l'appareil le scanne et sait quoi tirer par le canal (b) — car un match de 20 tireurs à 60 coups dépasse de loin ce qu'un QR transporte de façon fiable. Mais une fois le canal (b) écrit, il liste déjà les compétitions du serveur **par leur nom** : scanner un code pour apprendre un identifiant que la liste affiche en clair ne valait ni la dépendance de génération, ni la permission caméra.
+
+L'usage qui justifierait un QR reste celui du §6.2 du document technique : apparier un téléphone à un **poste** dans l'écran de saisie. C'est une autre fonctionnalité, et elle donnerait enfin un emploi à `GET /postes/:id/engagement-courant`, aujourd'hui exposée et appelée par aucun écran.
 
 ---
 
@@ -148,18 +152,20 @@ Ils sont la raison pour laquelle ce chantier est faisable. Aucun ne doit être e
 
 Chaque étape se termine sur `npm run check` au vert et laisse l'application du club fonctionnelle.
 
-| # | Étape | Fin attendue |
-|---|---|---|
-| 1 | Extraire `packages/noyau` | Le serveur tourne à l'identique, tous les tests passent |
-| 2 | Table de routes déclarative + adaptateur Fastify | Aucun changement de comportement observable |
-| 3 | Moteur local : sql.js, migrations, persistance | Un match complet rejoué en base locale donne le même classement |
-| 4 | Transport local, mode et affichage | Un match se crée, se saisit et se classe sans serveur |
-| 5 | Écran d'échange, canal fichier | Aller-retour Pi → appareil → Pi, classements identiques |
-| 6 | Canal HTTP direct, puis QR | Transfert en un geste au club |
-| 7 | Durcissement PWA | L'application démarre avion activé, sur un Android réel |
-| 8 | *(optionnel)* Emballage Capacitor | Un `.apk` installable sans passer par le Pi |
+| # | Étape | Fin attendue | État |
+|---|---|---|---|
+| 1 | Extraire `packages/noyau` | Le serveur tourne à l'identique, tous les tests passent | fait |
+| 2 | Table de routes déclarative + adaptateur Fastify | Aucun changement de comportement observable | fait |
+| 3 | Moteur local : sql.js, migrations, persistance | Un match complet rejoué en base locale donne le même classement | fait |
+| 4 | Transport local, mode et affichage | Un match se crée, se saisit et se classe sans serveur | fait |
+| 5 | Canal fichier, sauvegarde de l'appareil | Aller-retour Pi → appareil → Pi, classements identiques | fait |
+| 6 | Canal HTTP direct | Transfert en un geste au club | fait |
+| 7 | Durcissement PWA | L'application démarre avion activé, sur un Android réel | précache fait, **démarrage à vérifier sur un appareil** |
+| 8 | *(optionnel)* Emballage Capacitor | Un `.apk` installable sans passer par le Pi | à décider |
 
 Les étapes 1 et 2 ne servent pas encore l'utilisateur mais **ne sont pas négociables** : c'est ce qui empêche un second moteur d'exister.
+
+Les suites du serveur — 175 tests — ont passé chaque étape **sans qu'une seule assertion soit modifiée**. C'était le critère : une assertion qu'il faut réécrire signale un comportement qui a bougé.
 
 ---
 
@@ -202,5 +208,5 @@ Les étapes 1 et 2 ne servent pas encore l'utilisateur mais **ne sont pas négoc
 - **Fusion de plusieurs appareils** sur un même match : un seul appareil maître.
 - **Synchronisation continue** appareil ↔ Pi : le transfert est un geste manuel et conscient.
 - **Résolution de conflit à l'import** au-delà de ce que font déjà `ajouter` et `remplacer`.
-- **Transport d'un match complet par QR** : hors des capacités du format.
+- **Le QR sous toutes ses formes** : hors des capacités du format pour un match entier, et redondant avec le canal HTTP direct pour désigner une compétition (§4.5).
 - **Authentification** : le réseau du club reste fermé (§1 de `conception-gestion-tir.md`).
