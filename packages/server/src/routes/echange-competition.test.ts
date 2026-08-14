@@ -24,7 +24,11 @@ interface DocumentCompetition {
   format: string;
   competition: { nom: string; annee: number };
   typesSerie: unknown[];
-  disciplines: Array<{ nom: string; phases?: Array<{ nom: string; nbSeries: number }> }>;
+  disciplines: Array<{
+    nom: string;
+    phases?: Array<{ nom: string; nbSeries: number }>;
+    appariements?: number[];
+  }>;
   stands: Array<{ nom: string; nbPostes: number }>;
   clubs: unknown[];
   tireurs: Array<{ licence: string }>;
@@ -130,6 +134,103 @@ async function exporter(): Promise<DocumentCompetition> {
   expect(reponse.statusCode).toBe(200);
   return reponse.json() as DocumentCompetition;
 }
+
+/**
+ * Apparie les séries de « ISSF 10 m — 60 coups » deux par deux.
+ * L'appariement se déclare avec l'enchaînement : le renvoyer sans lui le retirerait.
+ */
+async function apparierDeuxParDeux(instance: FastifyInstance = app): Promise<void> {
+  const disciplines = (
+    await instance.inject({ method: 'GET', url: '/api/disciplines' })
+  ).json() as Array<{ id: number; nom: string; typesSerie: Array<{ typeSerie: { id: number } }> }>;
+  const issf = disciplines.find((d) => d.nom.startsWith('ISSF'))!;
+
+  const reponse = await instance.inject({
+    method: 'PATCH',
+    url: `/api/disciplines/${issf.id}`,
+    payload: {
+      typesSerieIds: issf.typesSerie.map((t) => t.typeSerie.id),
+      appariements: [1, 3, 5],
+    },
+  });
+  expect(reponse.statusCode).toBe(200);
+}
+
+/** Groupes de saisie du premier engagement d'un match de la compétition. */
+async function groupesDuPremierEngagement(instance: FastifyInstance): Promise<number[][]> {
+  const matchs = (await instance.inject({ method: 'GET', url: '/api/matchs' })).json() as Array<{
+    id: number;
+  }>;
+
+  for (const m of matchs) {
+    const engagements = (
+      await instance.inject({ method: 'GET', url: `/api/matchs/${m.id}/engagements` })
+    ).json() as Array<{ id: number; disciplineNom: string }>;
+    const surIssf = engagements.find((e) => e.disciplineNom.startsWith('ISSF'));
+    if (!surIssf) continue;
+
+    const detail = (
+      await instance.inject({ method: 'GET', url: `/api/engagements/${surIssf.id}` })
+    ).json() as { groupesSaisie: number[][] };
+    return detail.groupesSaisie;
+  }
+  throw new Error('Aucun engagement sur la discipline ISSF');
+}
+
+describe('appariement des séries dans l’archive', () => {
+  /**
+   * L'appariement se perdait au transfert : l'export de compétition reconstruisait l'entrée de
+   * discipline à la main et n'émettait que `nom`, `typesSerie` et `phases`. Le document restait
+   * valide — le champ est optionnel — donc l'import concluait qu'aucune série n'était appariée,
+   * sans le moindre avertissement.
+   */
+  it('emporte les appariements dans le document', async () => {
+    await apparierDeuxParDeux();
+    const document = await exporter();
+
+    const issf = document.disciplines.find((d) => d.nom.startsWith('ISSF'));
+    expect(issf?.appariements).toEqual([1, 3, 5]);
+  });
+
+  it('les restitue à l’import, jusqu’aux groupes que la saisie consomme', async () => {
+    await apparierDeuxParDeux();
+    expect(await groupesDuPremierEngagement(app)).toEqual([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ]);
+
+    const document = await exporter();
+    const vierge = await instanceVierge();
+    try {
+      const reponse = await vierge.app.inject({
+        method: 'POST',
+        url: '/api/competitions/import',
+        payload: { document },
+      });
+      expect(reponse.statusCode).toBe(200);
+
+      // L'assertion qui compte : c'est `groupesSaisie` que l'écran de saisie consomme, donc lui
+      // que l'opérateur perd réellement quand l'appariement ne fait pas le voyage.
+      expect(await groupesDuPremierEngagement(vierge.app)).toEqual([
+        [1, 2],
+        [3, 4],
+        [5, 6],
+      ]);
+    } finally {
+      await vierge.fermer();
+    }
+  });
+
+  it('n’invente rien quand la discipline n’apparie pas ses séries', async () => {
+    const document = await exporter();
+    const issf = document.disciplines.find((d) => d.nom.startsWith('ISSF'));
+
+    // Absent plutôt que tableau vide : les documents antérieurs restent lisibles à l'identique.
+    expect(issf).toBeDefined();
+    expect(issf).not.toHaveProperty('appariements');
+  });
+});
 
 describe('export d’une compétition', () => {
   it('embarque tout ce que la compétition référence, et rien d’autre', async () => {

@@ -108,9 +108,40 @@ afterAll(async () => {
   rmSync(dossier, { recursive: true, force: true });
 });
 
+/** Groupes de saisie du premier engagement trouvé sur la discipline ISSF. */
+async function groupesDeSaisie(
+  appeler: (m: string, c: string) => Promise<Reponse>,
+): Promise<number[][]> {
+  const matchs = (await appeler('GET', '/matchs')).corps as { id: number }[];
+  for (const m of matchs) {
+    const engagements = (await appeler('GET', `/matchs/${m.id}/engagements`)).corps as {
+      id: number;
+      disciplineNom: string;
+    }[];
+    const surIssf = engagements.find((e) => e.disciplineNom.startsWith('ISSF'));
+    if (!surIssf) continue;
+    const detail = (await appeler('GET', `/engagements/${surIssf.id}`)).corps as {
+      groupesSaisie: number[][];
+    };
+    return detail.groupesSaisie;
+  }
+  throw new Error('Aucun engagement sur la discipline ISSF');
+}
+
 describe('aller-retour club ↔ appareil autonome', () => {
   it('importe une compétition, la garde après réouverture, et rend le même classement', async () => {
     // --- Départ : le club exporte sa compétition ---------------------------
+    // La discipline apparie ses séries deux par deux : c'est ce que le transfert perdait, sans le
+    // dire, parce que l'archive de compétition ne sérialisait pas l'appariement.
+    const disciplinesClub = (await parServeur('GET', '/disciplines')).corps as (Nomme & {
+      typesSerie: { typeSerie: { id: number } }[];
+    })[];
+    const issf = disciplinesClub.find((d) => d.nom.startsWith('ISSF'))!;
+    await parServeur('PATCH', `/disciplines/${issf.id}`, {
+      typesSerieIds: issf.typesSerie.map((t) => t.typeSerie.id),
+      appariements: [1, 3, 5],
+    });
+
     const { corps: competitions } = await parServeur('GET', '/competitions');
     const auClub = (competitions as (Nomme & { annee: number })[])[0]!;
 
@@ -167,6 +198,16 @@ describe('aller-retour club ↔ appareil autonome', () => {
     expect(classementComparable(surAppareilClassement.corps)).toEqual(
       classementComparable(auClubClassement.corps),
     );
+
+    // --- Et la saisie se présente pareil sur l'appareil --------------------
+    // `groupesSaisie` est ce que l'écran de saisie consomme : c'est lui, et non le document, qui
+    // dit si l'opérateur retrouvera ses séries appariées sur le pas de tir.
+    expect(await groupesDeSaisie(local)).toEqual([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ]);
+    expect(await groupesDeSaisie(local)).toEqual(await groupesDeSaisie(parServeur));
 
     await session.fermer();
   });

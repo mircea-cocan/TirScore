@@ -1,5 +1,5 @@
 import type { Competition, RapportImportCompetition } from '@tirscore/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { messageDErreur } from '../hooks/useChargement.js';
 import {
@@ -72,19 +72,56 @@ export function TransfertDirect({ onImporte }: { onImporte: () => void }) {
   }
 
   /** `apercu: true` puis, sur confirmation, `apercu: false` — jamais l'écriture directement. */
-  async function transferer(apercu: boolean) {
+  const transferer = useCallback(
+    async (competitionId: number, direction: Sens, apercu: boolean) => {
+      if (direction === 'vers-le-club') {
+        const document = await api.echange.exporterCompetition(competitionId);
+        return pousserVersLeClub(document, 'remplacer', apercu);
+      }
+      const document = await tirerDuClub(competitionId);
+      return api.echange.importerCompetition(document, 'remplacer', apercu);
+    },
+    [],
+  );
+
+  /**
+   * L'aperçu se calcule dès qu'une compétition est choisie, comme partout ailleurs dans
+   * l'application : choisir un fichier d'import déclenche le sien sans qu'on ait à le demander.
+   * Il l'exigeait ici par un bouton séparé, ce qui laissait « Transférer » grisé sans explication.
+   */
+  useEffect(() => {
+    if (choisie === null) return;
+    let annule = false;
+
+    setEnCours(true);
+    setRapport(null);
+    setErreur(null);
+
+    transferer(choisie, sens, true)
+      .then((r) => {
+        // Un aperçu qui arrive après un changement de sélection décrirait une autre compétition
+        // que celle affichée — et activerait « Transférer » sur cette foi-là.
+        if (!annule) setRapport(r);
+      })
+      .catch((e: unknown) => {
+        if (!annule) setErreur(messageDErreur(e));
+      })
+      .finally(() => {
+        if (!annule) setEnCours(false);
+      });
+
+    return () => {
+      annule = true;
+    };
+  }, [choisie, sens, transferer]);
+
+  async function appliquer() {
     if (choisie === null) return;
     setEnCours(true);
     setErreur(null);
     try {
-      if (sens === 'vers-le-club') {
-        const document = await api.echange.exporterCompetition(choisie);
-        setRapport(await pousserVersLeClub(document, 'remplacer', apercu));
-      } else {
-        const document = await tirerDuClub(choisie);
-        setRapport(await api.echange.importerCompetition(document, 'remplacer', apercu));
-        if (!apercu) onImporte();
-      }
+      setRapport(await transferer(choisie, sens, false));
+      if (sens === 'depuis-le-club') onImporte();
     } catch (e: unknown) {
       setRapport(null);
       setErreur(messageDErreur(e));
@@ -192,18 +229,11 @@ export function TransfertDirect({ onImporte }: { onImporte: () => void }) {
       <div className="actions">
         <button
           type="button"
-          disabled={enCours || choisie === null}
-          onClick={() => void transferer(true)}
-        >
-          {enCours ? 'Calcul…' : 'Aperçu'}
-        </button>
-        <button
-          type="button"
           className="principal"
           disabled={enCours || choisie === null || rapport === null || !rapport.apercu}
-          onClick={() => void transferer(false)}
+          onClick={() => void appliquer()}
         >
-          Transférer
+          {enCours ? 'Calcul…' : 'Transférer'}
         </button>
       </div>
 

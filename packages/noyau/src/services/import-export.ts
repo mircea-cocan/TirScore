@@ -1,5 +1,6 @@
 import type {
   BilanImport,
+  DisciplineDocument,
   DocumentDisciplines,
   DocumentStands,
   DocumentTireurs,
@@ -65,17 +66,42 @@ export function exporterDisciplines(db: Db): DocumentDisciplines {
         .orderBy(asc(disciplineTypeSerie.ordre))
         .all();
 
-      return {
-        nom: d.nom,
-        typesSerie: enchainement.map((e) => parId.get(e.typeSerieId)?.nom ?? ''),
-        ...(enchainement.some((e) => e.phaseNom !== null)
-          ? { phases: tranchesDe(enchainement) }
-          : {}),
-        ...(enchainement.some((e) => e.apparieSuivante)
-          ? { appariements: enchainement.filter((e) => e.apparieSuivante).map((e) => e.ordre) }
-          : {}),
-      };
+      return disciplineDocumentDe(d.nom, enchainement, (id) => parId.get(id)?.nom ?? '');
     }),
+  };
+}
+
+/**
+ * Sérialise une discipline pour un document d'échange.
+ *
+ * **Point de passage unique**, appelé aussi bien par l'export des disciplines que par celui d'une
+ * compétition. Les deux avaient leur propre version, et elles ont divergé : l'archive de
+ * compétition n'a jamais emporté les appariements, si bien qu'exporter puis réimporter une saison
+ * effaçait silencieusement « saisie avec la suivante ». Le document restait valide — les deux
+ * champs sont optionnels — donc rien ne le signalait.
+ *
+ * L'enchaînement doit arriver **trié par `ordre`** : les positions annoncées dans `phases` et
+ * `appariements` s'y réfèrent.
+ */
+export function disciplineDocumentDe(
+  nom: string,
+  enchainement: Array<{
+    typeSerieId: number;
+    ordre: number;
+    phaseNom: string | null;
+    apparieSuivante: boolean;
+  }>,
+  nomDuType: (typeSerieId: number) => string,
+): DisciplineDocument {
+  return {
+    nom,
+    typesSerie: enchainement.map((e) => nomDuType(e.typeSerieId)),
+    // Champs omis plutôt que vides : un document produit par une instance qui n'utilise ni phases
+    // ni appariements reste identique à ce qu'il était avant leur existence.
+    ...(enchainement.some((e) => e.phaseNom !== null) ? { phases: tranchesDe(enchainement) } : {}),
+    ...(enchainement.some((e) => e.apparieSuivante)
+      ? { appariements: enchainement.filter((e) => e.apparieSuivante).map((e) => e.ordre) }
+      : {}),
   };
 }
 

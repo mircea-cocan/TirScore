@@ -21,11 +21,11 @@ import { creerEngagement, soumettreSerie } from './engagements.js';
 import { introuvable } from './erreurs.js';
 import {
   classer,
+  disciplineDocumentDe,
   exigerClesUniques,
   importerDisciplines,
   importerStands,
   importerTireurs,
-  tranchesDe,
 } from './import-export.js';
 
 /**
@@ -138,18 +138,13 @@ export function exporterCompetition(db: Db, competitionId: number): DocumentComp
       nbCoupsRetenus: t.nbCoupsRetenus,
       scoringConfig: t.scoringConfig,
     })),
-    disciplines: disciplines.map((d) => {
-      const enchainement = enchainements
-        .filter((e) => e.disciplineId === d.id)
-        .sort((a, b) => a.ordre - b.ordre);
-      return {
-        nom: d.nom,
-        typesSerie: enchainement.map((e) => nomType.get(e.typeSerieId) ?? ''),
-        ...(enchainement.some((e) => e.phaseNom !== null)
-          ? { phases: tranchesDe(enchainement) }
-          : {}),
-      };
-    }),
+    disciplines: disciplines.map((d) =>
+      disciplineDocumentDe(
+        d.nom,
+        enchainements.filter((e) => e.disciplineId === d.id).sort((a, b) => a.ordre - b.ordre),
+        (id) => nomType.get(id) ?? '',
+      ),
+    ),
     stands: stands.map((s) => ({
       nom: s.nom,
       distance: s.distance,
