@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { club } from '@tirscore/noyau';
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ouvrirBaseLocale } from './base.js';
 import { effacer, enregistrer, lireEmplacements } from './persistance.js';
-import { ouvrirSessionLocale } from './session.js';
+import { ouvrirSessionLocale, rechargerApresEnregistrement } from './session.js';
 
 /**
  * La persistance est le point où l'application autonome peut coûter une journée de match. Elle est
@@ -112,6 +113,69 @@ describe('session locale', () => {
         .map((c) => c.nom),
     ).toEqual(['Sauvé par le filet']);
 
+    await reprise.fermer();
+  });
+
+  it('n’autorise le rechargement qu’une fois l’image acquise', async () => {
+    const session = await ouvrirSessionLocale({ sqlJs: SQL });
+    session.base.db.insert(club).values({ nom: 'Importé juste avant' }).run();
+
+    // L'écriture est différée : à cet instant, IndexedDB ne contient encore rien.
+    session.planifierEnregistrement();
+    expect((await lireEmplacements()).courant).toBeNull();
+
+    // Le rechargement détruit la page, donc la base en mémoire. Il ne doit donc survenir qu'une
+    // fois l'image acquise — c'est très exactement le défaut qui faisait disparaître un transfert
+    // direct pourtant réussi. La lecture est lancée au moment du rechargement : si le vidage
+    // n'avait pas eu lieu avant, elle ne trouverait rien.
+    const lectures: ReturnType<typeof lireEmplacements>[] = [];
+    await rechargerApresEnregistrement(session, () => void lectures.push(lireEmplacements()));
+
+    expect(lectures).toHaveLength(1);
+    expect((await lectures[0]!).courant).not.toBeNull();
+
+    // Et la page qui repart — sans que la session ait été fermée proprement — retrouve tout.
+    const reprise = await ouvrirSessionLocale({ sqlJs: SQL });
+    expect(reprise.base.db.select().from(club).all()).toHaveLength(1);
+    await reprise.fermer();
+  });
+
+  it('recharge sans broncher en mode club, où il n’y a pas de session', async () => {
+    const recharges: number[] = [];
+    await rechargerApresEnregistrement(null, () => void recharges.push(1));
+    expect(recharges).toHaveLength(1);
+  });
+
+  it('une session abandonnée n’écrase pas la sauvegarde qui vient d’être restaurée', async () => {
+    const session = await ouvrirSessionLocale({ sqlJs: SQL });
+    session.base.db.insert(club).values({ nom: 'Avant restauration' }).run();
+    await session.enregistrerMaintenant();
+
+    // Une sauvegarde venue d'ailleurs, comme un fichier `.sqlite` rouvert.
+    const autre = await ouvrirBaseLocale({ sqlJs: SQL });
+    autre.db.insert(club).values({ nom: 'Restauré' }).run();
+    const sauvegarde = autre.exporter();
+    autre.fermer();
+
+    // L'ordre du vrai parcours : on renonce à la base en mémoire, puis on dépose la sauvegarde.
+    session.abandonner();
+    await enregistrer(sauvegarde);
+
+    // Le rechargement déclenche `pagehide`, donc cet appel. Sans l'abandon, il réécrirait la base
+    // d'avant la restauration par-dessus — et la restauration serait annulée par son propre
+    // rechargement.
+    await session.enregistrerMaintenant();
+    session.planifierEnregistrement();
+    await session.enregistrerMaintenant();
+
+    const reprise = await ouvrirSessionLocale({ sqlJs: SQL });
+    expect(
+      reprise.base.db
+        .select()
+        .from(club)
+        .all()
+        .map((c) => c.nom),
+    ).toEqual(['Restauré']);
     await reprise.fermer();
   });
 });

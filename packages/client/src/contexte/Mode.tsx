@@ -1,7 +1,11 @@
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { definirTransport, retablirTransportReseau } from '../api/client.js';
 import { creerTransportLocal } from '../local/routeur.js';
-import { ouvrirSessionLocale, type SessionLocale } from '../local/session.js';
+import {
+  ouvrirSessionLocale,
+  rechargerApresEnregistrement,
+  type SessionLocale,
+} from '../local/session.js';
 
 /**
  * Mode de fonctionnement de l'appareil.
@@ -29,6 +33,13 @@ interface ValeurContexte {
   /** D'où vient la base locale ; `precedent` signale une reprise sur le filet de sécurité. */
   origine: SessionLocale['origine'] | null;
   basculer: (mode: Mode) => void;
+  /**
+   * Recharge la page après avoir enregistré la base.
+   *
+   * **Le seul rechargement autorisé en mode autonome.** Un `window.location.reload()` direct
+   * emporterait la base en mémoire avant que l'écriture différée n'ait servi.
+   */
+  rechargerApresEnregistrement: () => Promise<void>;
 }
 
 const Contexte = createContext<ValeurContexte>({
@@ -36,6 +47,7 @@ const Contexte = createContext<ValeurContexte>({
   session: null,
   origine: null,
   basculer: () => {},
+  rechargerApresEnregistrement: async () => {},
 });
 
 type Etat =
@@ -45,6 +57,30 @@ type Etat =
 
 export function FournisseurMode({ children }: { children: ReactNode }) {
   const [etat, setEtat] = useState<Etat>({ phase: 'ouverture' });
+  const sessionCourante = etat.phase === 'prete' ? etat.session : null;
+
+  const recharger = useCallback(
+    () => rechargerApresEnregistrement(sessionCourante),
+    [sessionCourante],
+  );
+
+  /**
+   * Bascule et recharge l'application.
+   *
+   * Le rechargement est délibéré : tous les écrans ont en mémoire des données venues de l'autre
+   * moteur, et il n'existe pas de façon fiable de toutes les invalider. Changer de mode est un
+   * geste rare et volontaire ; repartir d'une page propre est ce qui se raisonne le mieux.
+   *
+   * Déclarée **dans** le fournisseur pour voir la session : sans elle, elle ne pourrait pas
+   * enregistrer avant de recharger, et basculer juste après une saisie perdrait les derniers coups.
+   */
+  const basculer = useCallback(
+    (vers: Mode) => {
+      localStorage.setItem(CLE_MODE, vers);
+      void recharger();
+    },
+    [recharger],
+  );
 
   useEffect(() => {
     let annule = false;
@@ -81,18 +117,19 @@ export function FournisseurMode({ children }: { children: ReactNode }) {
   }, []);
 
   // Android peut tuer l'application sans prévenir : on force l'enregistrement dès qu'elle passe en
-  // arrière-plan, plutôt que d'attendre l'échéance du report.
-  const session = etat.phase === 'prete' ? etat.session : null;
+  // arrière-plan, plutôt que d'attendre l'échéance du report. Ce n'est qu'un filet — la promesse ne
+  // survit pas toujours à la destruction de la page —, jamais la seule protection : les
+  // rechargements que l'application déclenche elle-même passent par `rechargerApresEnregistrement`.
   useEffect(() => {
-    if (!session) return;
-    const vider = () => void session.enregistrerMaintenant();
+    if (!sessionCourante) return;
+    const vider = () => void sessionCourante.enregistrerMaintenant();
     document.addEventListener('visibilitychange', vider);
     window.addEventListener('pagehide', vider);
     return () => {
       document.removeEventListener('visibilitychange', vider);
       window.removeEventListener('pagehide', vider);
     };
-  }, [session]);
+  }, [sessionCourante]);
 
   if (etat.phase === 'ouverture') {
     return <p className="carte">Ouverture de la base de l’appareil…</p>;
@@ -106,7 +143,7 @@ export function FournisseurMode({ children }: { children: ReactNode }) {
           Rien n’a été perdu : la base de l’appareil reste enregistrée. Repasser en mode club pour
           continuer à travailler avec le serveur.
         </p>
-        <button type="button" className="bouton" onClick={() => basculerVers('club')}>
+        <button type="button" className="bouton" onClick={() => basculer('club')}>
           Repasser en mode club
         </button>
       </div>
@@ -119,24 +156,13 @@ export function FournisseurMode({ children }: { children: ReactNode }) {
         mode: etat.mode,
         session: etat.session,
         origine: etat.session?.origine ?? null,
-        basculer: basculerVers,
+        basculer,
+        rechargerApresEnregistrement: recharger,
       }}
     >
       {children}
     </Contexte>
   );
-}
-
-/**
- * Bascule et recharge l'application.
- *
- * Le rechargement est délibéré : tous les écrans ont en mémoire des données venues de l'autre
- * moteur, et il n'existe pas de façon fiable de toutes les invalider. Changer de mode est un geste
- * rare et volontaire ; repartir d'une page propre est ce qui se raisonne le mieux.
- */
-function basculerVers(mode: Mode): void {
-  localStorage.setItem(CLE_MODE, mode);
-  window.location.reload();
 }
 
 export function useMode(): ValeurContexte {

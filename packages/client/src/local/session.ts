@@ -22,6 +22,14 @@ export interface SessionLocale {
   planifierEnregistrement(): void;
   /** Force l'enregistrement et attend qu'il soit acquis (avant un export, une fermeture…). */
   enregistrerMaintenant(): Promise<void>;
+  /**
+   * Renonce définitivement à enregistrer cette session.
+   *
+   * Sert quand l'image en mémoire ne doit surtout **pas** être écrite : après avoir restauré une
+   * sauvegarde, la base courante est périmée, et la laisser partir dans IndexedDB écraserait la
+   * sauvegarde qu'on vient d'y déposer. Le repli sur `pagehide` suffirait à provoquer cet écrasement.
+   */
+  abandonner(): void;
   fermer(): Promise<void>;
 }
 
@@ -33,14 +41,23 @@ export async function ouvrirSessionLocale(
   let minuteur: ReturnType<typeof setTimeout> | null = null;
   let enCours: Promise<void> = Promise.resolve();
   let enAttente = false;
+  let abandonnee = false;
+
+  const annulerLeReport = () => {
+    if (minuteur) clearTimeout(minuteur);
+    minuteur = null;
+    enAttente = false;
+  };
 
   const ecrire = (): Promise<void> => {
+    if (abandonnee) return enCours;
     // La chaîne garantit l'ordre : une image ne peut pas doubler la précédente.
     enCours = enCours.then(() => enregistrer(base.exporter()));
     return enCours;
   };
 
   const planifierEnregistrement = () => {
+    if (abandonnee) return;
     enAttente = true;
     if (minuteur) clearTimeout(minuteur);
     minuteur = setTimeout(() => {
@@ -51,11 +68,7 @@ export async function ouvrirSessionLocale(
   };
 
   const enregistrerMaintenant = async () => {
-    if (minuteur) {
-      clearTimeout(minuteur);
-      minuteur = null;
-    }
-    enAttente = false;
+    annulerLeReport();
     await ecrire();
   };
 
@@ -64,6 +77,10 @@ export async function ouvrirSessionLocale(
     origine,
     planifierEnregistrement,
     enregistrerMaintenant,
+    abandonner() {
+      abandonnee = true;
+      annulerLeReport();
+    },
     async fermer() {
       // Ne jamais fermer sur une écriture en attente : ce sont les derniers coups saisis.
       if (enAttente) await enregistrerMaintenant();
@@ -71,6 +88,25 @@ export async function ouvrirSessionLocale(
       base.fermer();
     },
   };
+}
+
+/**
+ * Recharge la page, mais **jamais avant que l'image ne soit enregistrée**.
+ *
+ * La base vit en mémoire et son écriture est différée : un `window.location.reload()` lancé dans la
+ * foulée d'une écriture détruit la page — donc la base — avant que le minuteur n'ait servi. Tout ce
+ * qui précède est alors perdu sans le moindre message. C'est ce qui est arrivé au transfert direct :
+ * l'import réussissait, puis disparaissait avec la page qui l'avait reçu.
+ *
+ * Toute navigation destructrice du mode autonome doit donc passer par ici, et par nulle part
+ * ailleurs. Le rechargement est injectable pour que ce contrat soit testable.
+ */
+export async function rechargerApresEnregistrement(
+  session: SessionLocale | null,
+  recharger: () => void = () => window.location.reload(),
+): Promise<void> {
+  if (session) await session.enregistrerMaintenant();
+  recharger();
 }
 
 /**

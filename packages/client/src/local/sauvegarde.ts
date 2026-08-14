@@ -1,4 +1,3 @@
-import initSqlJs from 'sql.js';
 import { enregistrer } from './persistance.js';
 import type { SessionLocale } from './session.js';
 
@@ -42,6 +41,9 @@ export async function telechargerSauvegarde(session: SessionLocale): Promise<voi
 export async function restaurerSauvegarde(fichier: File): Promise<void> {
   const octets = new Uint8Array(await fichier.arrayBuffer());
 
+  // Import dynamique, comme dans `base.ts` : un import statique ici suffirait à ramener tout le
+  // moteur SQLite dans le bundle principal, y compris pour le mode club qui n'en fait rien.
+  const { default: initSqlJs } = await import('sql.js');
   const SQL = await initSqlJs();
   let sonde;
   try {

@@ -14,7 +14,7 @@ import { messageDErreur } from '../hooks/useChargement.js';
  * la saisie. L'écran l'énonce donc en clair, et chaque bascule est confirmée.
  */
 export function Autonome() {
-  const { mode, session, origine, basculer } = useMode();
+  const { mode, session, origine, basculer, rechargerApresEnregistrement } = useMode();
   const autonome = mode === 'autonome';
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -43,8 +43,12 @@ export function Autonome() {
     setEnCours(true);
     setErreur(null);
     try {
+      // Ordre impératif. La session en mémoire porte la base d'*avant* la restauration : si elle
+      // s'enregistrait encore — ne serait-ce que par le repli sur `pagehide`, au rechargement —,
+      // elle écraserait la sauvegarde qu'on vient de déposer. On y renonce d'abord, on restaure
+      // ensuite. C'est le seul endroit où l'on recharge sans enregistrer, et c'est délibéré.
+      session?.abandonner();
       await restaurerSauvegarde(fichier);
-      // La base vient de changer sous les pieds de l'application : on repart d'une page propre.
       window.location.reload();
     } catch (e: unknown) {
       setErreur(messageDErreur(e));
@@ -101,7 +105,9 @@ export function Autonome() {
         </p>
       </Carte>
 
-      {autonome && <TransfertDirect onImporte={() => window.location.reload()} />}
+      {/* Le transfert écrit dans la base en mémoire : recharger sans enregistrer d'abord
+          emporterait tout l'import avec la page. */}
+      {autonome && <TransfertDirect onImporte={() => void rechargerApresEnregistrement()} />}
 
       {autonome && (
         <Carte titre="Sauvegarde de l’appareil">

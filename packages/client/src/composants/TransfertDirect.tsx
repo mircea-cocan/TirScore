@@ -32,18 +32,31 @@ export function TransfertDirect({ onImporte }: { onImporte: () => void }) {
   const [rapport, setRapport] = useState<RapportImportCompetition | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+  const [listesLues, setListesLues] = useState(false);
 
   useEffect(() => {
     let annule = false;
-    void serveurJoignable().then((ok) => {
+
+    async function charger() {
+      const ok = await serveurJoignable();
       if (annule) return;
       setJoignable(ok);
       if (!ok) return;
-      void api.competitions.lister().then((c) => !annule && setLocales(c));
-      void competitionsDuClub()
-        .then((c) => !annule && setDistantes(c))
-        .catch(() => {});
-    });
+
+      // Aucune erreur n'est avalée ici : un échec de lecture et une liste vide se ressemblent
+      // à l'écran, alors qu'ils ne demandent pas du tout la même chose à l'opérateur.
+      try {
+        const [ici, auClub] = await Promise.all([api.competitions.lister(), competitionsDuClub()]);
+        if (annule) return;
+        setLocales(ici);
+        setDistantes(auClub);
+        setListesLues(true);
+      } catch (e: unknown) {
+        if (!annule) setErreur(messageDErreur(e));
+      }
+    }
+
+    void charger();
     return () => {
       annule = true;
     };
@@ -126,9 +139,11 @@ export function TransfertDirect({ onImporte }: { onImporte: () => void }) {
 
       {liste.length === 0 ? (
         <p className="secondaire">
-          {sens === 'vers-le-club'
-            ? 'Aucune compétition sur cet appareil.'
-            : 'Aucune compétition sur le serveur du club.'}
+          {!listesLues
+            ? 'La liste des compétitions n’a pas pu être lue.'
+            : sens === 'vers-le-club'
+              ? 'Aucune compétition sur cet appareil.'
+              : 'Aucune compétition sur le serveur du club.'}
         </p>
       ) : (
         <label className="champ">
