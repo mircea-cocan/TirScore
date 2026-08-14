@@ -45,9 +45,13 @@ body {
 
 .entete {
   display: flex;
-  align-items: baseline;
+  /* Centré plutôt qu'aligné sur la ligne de base : l'en-tête porte désormais un bouton, dont la
+     ligne de base n'a pas de sens en regard d'un titre. */
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  /* La barre d'onglets tenait cet écart avant de céder la place au menu. */
+  margin-bottom: 14px;
 }
 
 .entete h1 {
@@ -90,15 +94,65 @@ body {
   border-top: 3px solid var(--ambre);
 }
 
-.onglets {
+/* Menu des parties.
+   Il remplace la barre d'onglets, qui occupait une ligne en permanence pour un choix qu'on fait
+   trois fois dans une journée de match. Sur le téléphone du pas de tir, cette ligne vaut mieux
+   ailleurs. */
+.entete-gauche {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 14px 0 0;
+  align-items: center;
+  gap: 10px;
 }
 
-.onglets {
-  margin-bottom: 14px;
+.menu {
+  position: relative;
+}
+
+.bouton-menu {
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+  color: var(--texte);
+}
+
+.menu-principal {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  /* Au-dessus du contenu : le panneau recouvre la page, il ne la pousse pas. */
+  z-index: 20;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
+}
+
+.entree-menu {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--rayon);
+  color: var(--texte-secondaire);
+  text-decoration: none;
+}
+
+.entree-menu.actif {
+  background: var(--fond-actif);
+  color: var(--texte);
 }
 
 /* Contexte actif : visible partout, modifiable seulement en Configuration. */
@@ -311,6 +365,34 @@ button.fantome {
   font-variant-numeric: tabular-nums;
 }
 
+/* Navigation d'un poste à l'autre pendant la saisie : on parcourt les tireurs dans l'ordre du pas
+   de tir, série après série. Le libellé peut se tronquer, mais jamais pousser le total hors de
+   l'écran sur un téléphone étroit. */
+.navigation-postes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.navigation-postes b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navigation-postes button {
+  min-width: 36px;
+  padding: 4px 8px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.navigation-postes button:disabled {
+  opacity: 0.35;
+}
+
 .grille-postes-saisie li button {
   width: 100%;
   align-items: flex-start;
@@ -470,32 +552,6 @@ input[type='file'] {
   color: var(--texte);
   border: 1px solid var(--trait);
   border-radius: var(--rayon);
-}
-
-.onglet {
-  flex: 1 1 auto;
-  min-width: 90px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--trait);
-  border-radius: var(--rayon);
-  background: var(--fond-carte);
-  color: var(--texte-secondaire);
-  font-size: 1rem;
-  text-decoration: none;
-}
-
-.onglets.secondaires .onglet {
-  min-height: 36px;
-  font-size: 0.9rem;
-}
-
-.onglet.actif {
-  background: var(--fond-actif);
-  color: var(--texte);
-  border-color: var(--accent);
 }
 
 .carte {

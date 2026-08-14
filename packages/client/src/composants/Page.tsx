@@ -1,26 +1,35 @@
 import type { ReactNode } from 'react';
 
-/** Cadre commun aux écrans : titre, action principale, contenu. */
+/**
+ * Cadre commun aux écrans : titre, action principale, contenu.
+ *
+ * Le titre est facultatif : l'écran de saisie n'en porte pas, l'espace vertical y étant plus utile
+ * au clavier qu'à un intitulé que les pastilles de séries disent déjà.
+ */
 export function Page({
   titre,
   description,
   action,
   children,
 }: {
-  titre: string;
+  titre?: string;
   description?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const enTete = titre !== undefined || description !== undefined || action !== undefined;
+
   return (
     <section className="page">
-      <header className="entete-page">
-        <div className="titre-page">
-          <h2>{titre}</h2>
-          {description && <p className="secondaire">{description}</p>}
-        </div>
-        {action}
-      </header>
+      {enTete && (
+        <header className="entete-page">
+          <div className="titre-page">
+            {titre !== undefined && <h2>{titre}</h2>}
+            {description && <p className="secondaire">{description}</p>}
+          </div>
+          {action}
+        </header>
+      )}
       {children}
     </section>
   );

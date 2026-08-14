@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   api,
+  type DetailStand,
   type EngagementDetail,
   type LigneTableauDeBord,
   type ReponseSoumission,
@@ -31,6 +32,16 @@ export function Saisie() {
     return memorise === null ? null : Number(memorise);
   });
   const [engagementId, setEngagementId] = useState<number | null>(null);
+
+  /*
+   * Le détail du stand est chargé ici, et non dans la grille des postes, parce que les deux écrans
+   * en ont besoin : la grille pour l'afficher, la saisie pour nommer le poste courant et passer au
+   * suivant. `EngagementDetail` ne porte ni numéro de poste ni nom de tireur.
+   */
+  const detail = useChargement(
+    () => (standId === null ? Promise.resolve(null) : api.contexte.stand(standId)),
+    [standId],
+  );
 
   function choisirStand(id: number | null) {
     setStandId(id);
@@ -82,13 +93,50 @@ export function Saisie() {
     );
   }
 
+  if (detail.chargement && !detail.donnees) return <Chargement />;
+  if (detail.erreur) return <MessageErreur message={detail.erreur} />;
+  if (!detail.donnees) return null;
+
+  const stand = detail.donnees;
+  // L'ordre des postes est celui du pas de tir : c'est lui que suit la navigation.
+  const postes = [...stand.lignes].sort((a, b) => a.posteNumero - b.posteNumero);
+
+  /** Revenir à la grille : la recharger, l'avancement des postes vient d'être modifié. */
+  function retourALaGrille() {
+    setEngagementId(null);
+    detail.recharger();
+  }
+
   if (engagementId !== null) {
-    return <SaisieSerie engagementId={engagementId} onRetour={() => setEngagementId(null)} />;
+    const index = postes.findIndex((p) => p.engagementId === engagementId);
+    const courant = postes[index];
+
+    // Bouclage : après le dernier poste on revient au premier. C'est le geste réel d'une vague,
+    // où l'on refait le tour des tireurs à chaque série.
+    const decaler = (pas: number) =>
+      setEngagementId(postes[(index + pas + postes.length) % postes.length]!.engagementId);
+
+    return (
+      // La clé remonte le composant à chaque poste. Il tient son jeton de version dans une `ref` :
+      // le garder monté d'un poste à l'autre le ferait écrire avec le jeton du précédent, soit
+      // exactement le conflit que la concurrence optimiste doit détecter (§6.3). Le remontage
+      // déclenche aussi le nettoyage qui envoie la dernière frappe avant de quitter.
+      <SaisieSerie
+        key={engagementId}
+        engagementId={engagementId}
+        poste={courant ?? null}
+        seul={postes.length < 2}
+        onRetour={retourALaGrille}
+        onPrecedent={() => decaler(-1)}
+        onSuivant={() => decaler(1)}
+      />
+    );
   }
 
   return (
     <ChoixPoste
-      standId={choisi.stand.id}
+      stand={stand}
+      postes={postes}
       onChangerStand={() => choisirStand(null)}
       onChoisir={setEngagementId}
     />
@@ -97,22 +145,17 @@ export function Saisie() {
 
 /** Grille des postes du match actif : elle annonce aussi ce qui reste à saisir. */
 function ChoixPoste({
-  standId,
+  stand,
+  postes,
   onChangerStand,
   onChoisir,
 }: {
-  standId: number;
+  stand: DetailStand;
+  /** Déjà triés par numéro de poste — le même ordre que suit la navigation à la saisie. */
+  postes: LigneTableauDeBord[];
   onChangerStand: () => void;
   onChoisir: (engagementId: number) => void;
 }) {
-  const detail = useChargement(() => api.contexte.stand(standId), [standId]);
-
-  if (detail.chargement && !detail.donnees) return <Chargement />;
-  if (detail.erreur) return <MessageErreur message={detail.erreur} />;
-  if (!detail.donnees) return null;
-
-  const stand = detail.donnees;
-
   return (
     <Page titre={stand.stand.nom}>
       <div className="fil">
@@ -138,35 +181,33 @@ function ChoixPoste({
               : 'Aucun match programmé sur ce stand.'
           }
         />
-      ) : stand.lignes.length === 0 ? (
+      ) : postes.length === 0 ? (
         <EtatVide message="Aucun tireur engagé sur ce match." />
       ) : (
         <ul className="grille-postes-saisie">
-          {[...stand.lignes]
-            .sort((a, b) => a.posteNumero - b.posteNumero)
-            .map((ligne) => (
-              <li key={ligne.engagementId}>
-                <button
-                  type="button"
-                  className="poste poste--occupe"
-                  onClick={() => onChoisir(ligne.engagementId)}
-                >
-                  <span className="numero">Poste {ligne.posteNumero}</span>
-                  <span className="nom">
-                    {ligne.tireur.nom} {ligne.tireur.prenom}
-                  </span>
-                  <span className="progression">
-                    {ligne.series.map((s) => (
-                      <i
-                        key={s.ordre}
-                        className={s.complete ? 'faite' : s.entame ? 'cours' : undefined}
-                      />
-                    ))}
-                  </span>
-                  <span className="sourdine">{aSaisir(ligne)}</span>
-                </button>
-              </li>
-            ))}
+          {postes.map((ligne) => (
+            <li key={ligne.engagementId}>
+              <button
+                type="button"
+                className="poste poste--occupe"
+                onClick={() => onChoisir(ligne.engagementId)}
+              >
+                <span className="numero">Poste {ligne.posteNumero}</span>
+                <span className="nom">
+                  {ligne.tireur.nom} {ligne.tireur.prenom}
+                </span>
+                <span className="progression">
+                  {ligne.series.map((s) => (
+                    <i
+                      key={s.ordre}
+                      className={s.complete ? 'faite' : s.entame ? 'cours' : undefined}
+                    />
+                  ))}
+                </span>
+                <span className="sourdine">{aSaisir(ligne)}</span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </Page>
@@ -190,7 +231,23 @@ interface SerieLocale {
 /** Délai de repli d'une salve de taps en un seul envoi. */
 const DELAI_ENREGISTREMENT = 500;
 
-function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetour: () => void }) {
+function SaisieSerie({
+  engagementId,
+  poste,
+  seul,
+  onRetour,
+  onPrecedent,
+  onSuivant,
+}: {
+  engagementId: number;
+  /** Poste et tireur servis, pour que l'opérateur sache sur qui il écrit. */
+  poste: LigneTableauDeBord | null;
+  /** Un seul tireur engagé : il n'y a nulle part où aller. */
+  seul: boolean;
+  onRetour: () => void;
+  onPrecedent: () => void;
+  onSuivant: () => void;
+}) {
   const [engagement, setEngagement] = useState<EngagementDetail | null>(null);
   const [groupe, setGroupe] = useState<SerieLocale[]>([]);
   const [etat, setEtat] = useState<string | null>(null);
@@ -330,12 +387,6 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
   if (groupe.length === 0) return <EtatVide message="Cet engagement n’a aucune série." />;
 
   const ordres = groupe.map((s) => s.ordre);
-  const seriesCalculees = ordres.flatMap(
-    (ordre) => engagement.series.find((s) => s.ordre === ordre) ?? [],
-  );
-  const noms = [...new Set(seriesCalculees.map((s) => s.nom))].join(' · ');
-  // Sous-total de la phase en cours : ce que l'opérateur annonce au tireur en fin de groupe.
-  const phaseCourante = engagement.phases.find((p) => p.ordresSeries.includes(ordres[0]!)) ?? null;
 
   function typeDe(ordre: number) {
     const serie = engagement?.series.find((s) => s.ordre === ordre);
@@ -343,17 +394,42 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
   }
 
   return (
-    <Page titre={`${libelleGroupe(ordres, 'Série', 'Séries')} sur ${engagement.series.length}`}>
+    // Sans titre : l'espace vertical sert mieux le clavier, et les pastilles de séries disent déjà
+    // quel groupe est en cours.
+    <Page>
       <div className="fil">
         <button type="button" className="fantome" onClick={revenir}>
           ‹ Postes
         </button>
-        <b>{noms}</b>
-        {phaseCourante && (
-          <span className="etiquette-phase">
-            {phaseCourante.nom} · {phaseCourante.total} pts
-          </span>
-        )}
+
+        {/* Pendant une vague, on parcourt les postes dans l'ordre, série après série : y aller
+            directement évite l'aller-retour par la grille à chaque tireur. */}
+        <span className="navigation-postes">
+          <button
+            type="button"
+            className="fantome"
+            disabled={seul}
+            aria-label="Poste précédent"
+            onClick={onPrecedent}
+          >
+            ‹
+          </button>
+          <b>
+            {poste
+              ? `Poste ${poste.posteNumero} · ${poste.tireur.nom} ${poste.tireur.prenom}`
+              : 'Poste inconnu'}
+          </b>
+          <button
+            type="button"
+            className="fantome"
+            disabled={seul}
+            aria-label="Poste suivant"
+            onClick={onSuivant}
+          >
+            ›
+          </button>
+        </span>
+
         <span className="total">{engagement.total} pts</span>
       </div>
 
@@ -406,10 +482,8 @@ function SaisieSerie({ engagementId, onRetour }: { engagementId: number; onRetou
 }
 
 /** `1` pour une série seule, `1–2` pour une paire. */
-function libelleGroupe(ordres: number[], singulier = '', pluriel = ''): string {
-  const nombres = ordres.join('–');
-  const prefixe = ordres.length > 1 ? pluriel : singulier;
-  return prefixe ? `${prefixe} ${nombres}` : nombres;
+function libelleGroupe(ordres: number[]): string {
+  return ordres.join('–');
 }
 
 /**

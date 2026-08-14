@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { api, type Sante } from './api/client.js';
+import { MenuPrincipal } from './composants/MenuPrincipal.js';
 import { SousMenu } from './composants/SousMenu.js';
 import { useCompetitionActive } from './contexte/CompetitionActive.js';
 import { useMode } from './contexte/Mode.js';
@@ -80,7 +81,10 @@ export function App() {
   return (
     <div className={`application${autonome ? ' autonome' : ''}`}>
       <header className="entete">
-        <h1>TirScore</h1>
+        <div className="entete-gauche">
+          <MenuPrincipal entrees={PARTIES} />
+          <h1>TirScore</h1>
+        </div>
 
         {/* Visible partout, modifiable seulement en Configuration : basculer déplace l'écran de
             salle et tous les téléphones de saisie. */}
@@ -103,18 +107,6 @@ export function App() {
           </span>
         )}
       </header>
-
-      <nav className="onglets">
-        {PARTIES.map(({ chemin, libelle }) => (
-          <NavLink
-            key={chemin}
-            to={chemin}
-            className={({ isActive }) => (isActive ? 'onglet actif' : 'onglet')}
-          >
-            {libelle}
-          </NavLink>
-        ))}
-      </nav>
 
       <main className="contenu">
         <Routes>
