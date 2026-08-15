@@ -32,7 +32,7 @@ export function TableauDeBord() {
 
   if (!competition) {
     return (
-      <Page titre="Tableau de bord">
+      <Page>
         <EtatVide message="Aucune compétition active.">
           <Link className="bouton" to="/configuration/competitions">
             Désigner une compétition
@@ -43,7 +43,9 @@ export function TableauDeBord() {
   }
 
   return (
-    <Page titre="Tableau de bord" description={competition.nom}>
+    // Ni titre ni compétition : l'onglet dit sur quel écran on est, l'en-tête dit quelle
+    // compétition est active. Les répéter coûtait deux lignes à chaque écran.
+    <Page>
       <MessageErreur message={stands.erreur} />
 
       {stands.donnees && stands.donnees.stands.length === 0 && (

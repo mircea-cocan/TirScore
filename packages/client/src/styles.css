@@ -390,8 +390,10 @@ button.fantome {
 
 /* Le numéro de poste identifie la cible : il ne se tronque pas, et se lit en premier. */
 /* Plus grands que le reste du bandeau : c'est l'information qui dit *sur qui* on écrit, et le vert
-   la fait repérer sans la chercher. */
-.poste-courant {
+   la fait repérer sans la chercher.
+   Sélecteur préfixé par `.fil` à dessein : `.fil b` porte déjà une couleur, et une classe seule ne
+   ferait pas le poids devant une classe suivie d'un élément. */
+.fil .poste-courant {
   flex: 0 0 auto;
   color: var(--succes);
   font-weight: 700;
