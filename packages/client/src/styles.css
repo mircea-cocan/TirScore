@@ -369,24 +369,49 @@ button.fantome {
   font-variant-numeric: tabular-nums;
 }
 
+/* Bandeau de saisie : il ne se replie pas.
+   Avec le repli, c'était le total qui passait à la ligne dès que le nom du tireur s'allongeait —
+   or c'est le nombre qu'on annonce, il doit rester en vue. Ici, c'est le nom qui cède. */
+.fil--serre {
+  flex-wrap: nowrap;
+}
+
 /* Navigation d'un poste à l'autre pendant la saisie : on parcourt les tireurs dans l'ordre du pas
-   de tir, série après série. Le libellé peut se tronquer, mais jamais pousser le total hors de
-   l'écran sur un téléphone étroit. */
+   de tir, série après série. */
 .navigation-postes {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  /* Sans `min-width: 0`, un élément flex refuse de descendre sous la taille de son contenu, et
+     l'ellipse ne se déclenche jamais. */
   min-width: 0;
 }
 
-.navigation-postes b {
+/* Le numéro de poste identifie la cible : il ne se tronque pas, et se lit en premier. */
+.poste-courant {
+  flex: 0 0 auto;
+  color: var(--texte);
+  font-weight: 700;
+}
+
+/* Le nom, lui, cède la place — tronqué par une ellipse plutôt que de pousser le total dehors. */
+.tireur-courant {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Les boutons et le total gardent leur taille : dans ce bandeau, seul le nom du tireur se
+   comprime. Sans ces `flex-shrink: 0`, la place manquante serait prise un peu à chacun, et le
+   premier à devenir illisible serait le total. */
+.fil--serre > button,
+.fil--serre .total {
+  flex: 0 0 auto;
+}
+
 .navigation-postes button {
+  flex: 0 0 auto;
   min-width: 36px;
   padding: 4px 8px;
   font-size: 1.1rem;

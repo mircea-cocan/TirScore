@@ -411,9 +411,13 @@ function SaisieSerie({
     // Sans titre : l'espace vertical sert mieux le clavier, et les pastilles de séries disent déjà
     // quel groupe est en cours.
     <Page>
-      <div className="fil">
-        <button type="button" className="fantome" onClick={revenir}>
-          ‹ Postes
+      {/* `fil--serre` : ce bandeau ne se replie pas. Le total doit rester sur la ligne, c'est le
+          nom du tireur qui se tronque quand la place manque. */}
+      <div className="fil fil--serre">
+        {/* Une flèche pleine, distincte des chevrons de navigation qui la suivent : les deux gestes
+            ne mènent pas au même endroit. */}
+        <button type="button" className="fantome" aria-label="Retour aux postes" onClick={revenir}>
+          ←
         </button>
 
         {/* Pendant une vague, on parcourt les postes dans l'ordre, série après série : y aller
@@ -428,11 +432,17 @@ function SaisieSerie({
           >
             ‹
           </button>
-          <b>
-            {poste
-              ? `Poste ${poste.posteNumero} · ${poste.tireur.nom} ${poste.tireur.prenom}`
-              : 'Poste inconnu'}
-          </b>
+          {poste ? (
+            <>
+              <b className="poste-courant">P{poste.posteNumero}</b>
+              {/* Seul le nom se tronque : le numéro de poste est ce qui identifie la cible. */}
+              <span className="tireur-courant">
+                {poste.tireur.nom} {poste.tireur.prenom}
+              </span>
+            </>
+          ) : (
+            <b className="poste-courant">Poste inconnu</b>
+          )}
           <button
             type="button"
             className="fantome"
