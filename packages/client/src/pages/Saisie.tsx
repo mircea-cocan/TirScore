@@ -1,4 +1,4 @@
-import { valeursSaisissables, type ScoringConfig } from '@tirscore/shared';
+import { calculerSerie, valeursSaisissables, type TypeSerie } from '@tirscore/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -583,7 +583,9 @@ function ClavierSerie({
   onToutEffacer,
 }: {
   groupe: SerieLocale[];
-  typeDe: (ordre: number) => { scoringConfig: ScoringConfig } | null;
+  /** Le type complet, et non son seul `scoringConfig` : le total a besoin de la famille de score
+   *  et de `nbCoupsRetenus` — sans quoi un TAR 13/10 compterait ses treize coups. */
+  typeDe: (ordre: number) => TypeSerie | null;
   onPoser: (ordre: number, index: number, valeur: number | null) => void;
   onToutEffacer: () => void;
 }) {
@@ -595,6 +597,26 @@ function ClavierSerie({
   const actif = emplacements[coupActif];
   const scoringConfig = actif ? (typeDe(actif.ordre)?.scoringConfig ?? null) : null;
   const valeurs = scoringConfig ? valeursSaisissables(scoringConfig.valeurs) : null;
+
+  /**
+   * Total de la série, calculé ici et maintenant.
+   *
+   * `calculerSerie` est la fonction du moteur partagé — celle-là même que le serveur appelle. Rien
+   * n'est donc réécrit : c'est la seule implémentation de la règle, invoquée plus tôt. Le total
+   * suit la frappe au lieu d'attendre le report d'enregistrement puis l'aller-retour serveur.
+   */
+  function totalDe(serie: SerieLocale): number | null {
+    const type = typeDe(serie.ordre);
+    if (!type) return null;
+    return calculerSerie({
+      ordre: serie.ordre,
+      typeSerie: type,
+      temps: serie.temps,
+      // Seul `phasesDe` s'en sert : sans effet sur le total d'une série.
+      phase: null,
+      coups: serie.valeurs.map((valeur, index) => ({ ordre: index + 1, valeur })),
+    }).total;
+  }
 
   function poser(valeur: number | null) {
     if (!actif) return;
@@ -632,7 +654,12 @@ function ClavierSerie({
         debut += serie.valeurs.length;
         return (
           <div key={serie.ordre}>
-            {groupe.length > 1 && <span className="aide">Série {serie.ordre}</span>}
+            {/* Le total de la série se lit en face de son libellé — et seul, quand la série n'est
+                pas appariée : l'étiquette ne lèverait aucune ambiguïté. */}
+            <div className="entete-serie">
+              {groupe.length > 1 && <span className="aide">Série {serie.ordre}</span>}
+              <span className="serie-total">{totalDe(serie)}</span>
+            </div>
             <ol className="coups">
               {serie.valeurs.map((valeur, index) => (
                 <li key={index}>

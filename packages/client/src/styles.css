@@ -1074,6 +1074,16 @@ ol.aide {
   gap: 10px;
 }
 
+/* Total d'une série : même habillage que le sous-total de phase, puisque c'est un total
+   intermédiaire de même nature. Le vert gras reste au total du match, qu'on cherche en premier.
+   `margin-left: auto` vaut dans les deux cas : avec le libellé « Série N » il pousse le nombre au
+   bout, et sans lui — série non appariée — il l'y amène quand même. */
+.serie-total {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .total {
   font-variant-numeric: tabular-nums;
   color: var(--accent);
