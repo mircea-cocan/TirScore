@@ -359,9 +359,13 @@ button.fantome {
   color: var(--texte);
 }
 
+/* Total du match : le même habillage que la colonne Total du tableau de bord — le vert des repères
+   acquis, en grand. C'est le nombre qu'on annonce au tireur. */
 .fil .total {
   margin-left: auto;
-  color: var(--accent);
+  color: var(--succes);
+  font-weight: 700;
+  font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -517,13 +521,12 @@ input[type='file'] {
   color: var(--texte-secondaire);
 }
 
+/* Sous-total de phase : bleu, graisse ordinaire. Le vert et le gras sont réservés au total du
+   match, qui est ce qu'on cherche en premier. */
 .phase-total {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.phase-total.partiel {
+  font-weight: 400;
   color: var(--accent);
 }
 

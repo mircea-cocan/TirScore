@@ -307,6 +307,20 @@ function SaisieSerie({
     planifier(ordre);
   }
 
+  /**
+   * Vide tous les coups du groupe : reprendre une série entière est un geste, pas dix.
+   *
+   * Une écriture par série — sur une paire, ce sont deux requêtes. C'est `vider()` qui les
+   * sérialise : chacune incrémente le jeton de version, et deux envois simultanés partiraient avec
+   * le même (§6.3).
+   */
+  function toutEffacer() {
+    const suivant = groupeRef.current.map((s) => ({ ...s, valeurs: s.valeurs.map(() => null) }));
+    groupeRef.current = suivant;
+    setGroupe(suivant);
+    for (const serie of suivant) planifier(serie.ordre);
+  }
+
   /** Note la série à écrire et repousse l'envoi : une salve de taps ne fait qu'une requête. */
   function planifier(ordre: number) {
     attenteRef.current.add(ordre);
@@ -430,7 +444,7 @@ function SaisieSerie({
           </button>
         </span>
 
-        <span className="total">{engagement.total} pts</span>
+        <span className="total">{engagement.total}</span>
       </div>
 
       <MessageErreur message={erreur} />
@@ -457,6 +471,7 @@ function SaisieSerie({
             valeurs[index] = valeur;
             modifier(ordre, { valeurs });
           }}
+          onToutEffacer={toutEffacer}
         />
 
         {groupe.map((serie) =>
@@ -527,10 +542,9 @@ function NavigationSeries({
         <div key={phase.ordre} className="phase">
           <div className="phase-tete">
             <span className="phase-nom">{phase.nom}</span>
-            <span className={phase.complete ? 'phase-total' : 'phase-total partiel'}>
-              {phase.total}
-              {phase.complete ? '' : '…'}
-            </span>
+            {/* Le nombre seul : au pas de tir, on le lit d'un regard. L'avancement de la phase se
+                voit aux pastilles justes en dessous. */}
+            <span className="phase-total">{phase.total}</span>
           </div>
           {/* Un groupe se range dans la phase de sa première série, même s'il la déborde. */}
           <nav className="series">
@@ -556,10 +570,12 @@ function ClavierSerie({
   groupe,
   typeDe,
   onPoser,
+  onToutEffacer,
 }: {
   groupe: SerieLocale[];
   typeDe: (ordre: number) => { scoringConfig: ScoringConfig } | null;
   onPoser: (ordre: number, index: number, valeur: number | null) => void;
+  onToutEffacer: () => void;
 }) {
   // Les coups des séries du groupe mis bout à bout : le curseur ne connaît que cette suite.
   const emplacements = groupe.flatMap((serie) =>
@@ -575,6 +591,27 @@ function ClavierSerie({
     onPoser(actif.ordre, actif.index, valeur);
     // La saisie avance seule : l'opérateur enchaîne les coups sans lever le pouce.
     setCoupActif((precedent) => Math.min(precedent + 1, emplacements.length - 1));
+  }
+
+  /**
+   * Vide toute la série, ou la paire.
+   *
+   * Le bouton est voisin des touches de valeurs : un pouce qui dérape coûterait la feuille du
+   * tireur. D'où la confirmation — mais seulement s'il y a quelque chose à perdre, une série
+   * vierge n'ayant rien à annoncer.
+   */
+  function toutEffacer() {
+    const saisis = emplacements.filter((e) => e.valeur !== null).length;
+    const ordres = groupe.map((s) => s.ordre);
+    const quoi =
+      ordres.length > 1 ? `des séries ${libelleGroupe(ordres)}` : `de la série ${ordres[0]}`;
+
+    if (saisis > 0 && !window.confirm(`Effacer les ${saisis} coups ${quoi} ?`)) return;
+
+    onToutEffacer();
+    // Le clavier n'est remonté qu'au changement de groupe : sans cela, le curseur resterait où il
+    // était alors que tout est redevenu vide.
+    setCoupActif(0);
   }
 
   let debut = 0;
@@ -618,7 +655,7 @@ function ClavierSerie({
             </button>
           ))
         )}
-        <button type="button" className="effacer" onClick={() => poser(null)}>
+        <button type="button" className="effacer" onClick={toutEffacer}>
           effacer
         </button>
       </div>
