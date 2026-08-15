@@ -54,10 +54,17 @@ body {
   margin-bottom: 14px;
 }
 
-.entete h1 {
-  margin: 0;
-  font-size: 1.4rem;
-  letter-spacing: 0.02em;
+/* Conservé pour les lecteurs d'écran, retiré du flux : aucun pixel occupé, mais le document garde
+   un titre de niveau 1 au-dessus des `h2` des écrans. */
+.titre-cache {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .etat {
@@ -98,12 +105,6 @@ body {
    Il remplace la barre d'onglets, qui occupait une ligne en permanence pour un choix qu'on fait
    trois fois dans une journée de match. Sur le téléphone du pas de tir, cette ligne vaut mieux
    ailleurs. */
-.entete-gauche {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .menu {
   position: relative;
 }
@@ -388,10 +389,13 @@ button.fantome {
 }
 
 /* Le numéro de poste identifie la cible : il ne se tronque pas, et se lit en premier. */
+/* Plus grands que le reste du bandeau : c'est l'information qui dit *sur qui* on écrit, et le vert
+   la fait repérer sans la chercher. */
 .poste-courant {
   flex: 0 0 auto;
-  color: var(--texte);
+  color: var(--succes);
   font-weight: 700;
+  font-size: 1.1rem;
 }
 
 /* Le nom, lui, cède la place — tronqué par une ellipse plutôt que de pousser le total dehors. */
@@ -400,6 +404,7 @@ button.fantome {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 1.1rem;
 }
 
 /* Les boutons et le total gardent leur taille : dans ce bandeau, seul le nom du tireur se

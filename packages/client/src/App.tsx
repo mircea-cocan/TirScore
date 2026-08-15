@@ -81,10 +81,12 @@ export function App() {
   return (
     <div className={`application${autonome ? ' autonome' : ''}`}>
       <header className="entete">
-        <div className="entete-gauche">
-          <MenuPrincipal entrees={PARTIES} />
-          <h1>TirScore</h1>
-        </div>
+        {/* Le nom de l'application ne se lit jamais en usage — on sait ce qu'on a ouvert. Il reste
+            hors de vue plutôt que supprimé : les écrans titrent en `h2`, et un document qui
+            commence au niveau 2 se parcourt mal au lecteur d'écran. */}
+        <h1 className="titre-cache">TirScore</h1>
+
+        <MenuPrincipal entrees={PARTIES} />
 
         {/* Visible partout, modifiable seulement en Configuration : basculer déplace l'écran de
             salle et tous les téléphones de saisie. */}
