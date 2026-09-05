@@ -159,7 +159,12 @@ function categorieLisible(tireur: Tireur): string {
   }
 }
 
-function FormulaireTireur({
+/**
+ * Partagé avec la feuille d'un match, qui l'ouvre pour créer un tireur sans quitter l'écran.
+ * `onTermine` reçoit la ligne enregistrée : c'est ce qui permet à l'appelant d'enchaîner sur
+ * l'engagement du tireur qu'il vient de créer.
+ */
+export function FormulaireTireur({
   tireur,
   clubs,
   onTermine,
@@ -167,7 +172,7 @@ function FormulaireTireur({
 }: {
   tireur: Tireur | null;
   clubs: Array<{ id: number; nom: string }>;
-  onTermine: () => void;
+  onTermine: (enregistre: Tireur) => void;
   onAnnule: () => void;
 }) {
   const [licence, setLicence] = useState(tireur?.licence ?? '');
@@ -191,9 +196,11 @@ function FormulaireTireur({
     setErreur(null);
     try {
       const payload = { licence, nom, prenom, sexe, anneeNaissance, clubId };
-      if (tireur) await api.tireurs.modifier(tireur.id, payload);
-      else await api.tireurs.creer(payload);
-      onTermine();
+      // Les deux routes renvoient la ligne enregistrée, identifiant compris.
+      const enregistre = tireur
+        ? await api.tireurs.modifier(tireur.id, payload)
+        : await api.tireurs.creer(payload);
+      onTermine(enregistre);
     } catch (e: unknown) {
       setErreur(messageDErreur(e));
     } finally {

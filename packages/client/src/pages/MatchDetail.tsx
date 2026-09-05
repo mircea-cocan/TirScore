@@ -1,6 +1,6 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { api, type EngagementListe, type Poste } from '../api/client.js';
+import { api, type EngagementListe, type Poste, type Tireur } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
 import {
   BarreActions,
@@ -11,6 +11,7 @@ import {
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
 import { formaterMoment, FormulaireMatch } from './Matchs.js';
+import { FormulaireTireur } from './Tireurs.js';
 
 /**
  * Feuille d'un match : plan des postes et affectation des tireurs, les disciplines proposées étant
@@ -29,6 +30,8 @@ export function MatchDetailPage() {
   const competitions = useChargement(() => api.competitions.lister());
   const stands = useChargement(() => api.stands.lister());
   const disciplines = useChargement(() => api.disciplines.lister());
+  // Un tireur est rattaché à un club : sans eux, le panneau ne peut pas en créer un.
+  const clubs = useChargement(() => api.clubs.lister());
 
   // L'identifiant seul, et non le poste : le panneau se rend dans la grille, où le poste est déjà en
   // main. Un instantané de moins à tenir à jour au rechargement.
@@ -141,6 +144,10 @@ export function MatchDetailPage() {
                       tireurs={(tireurs.donnees ?? []).filter(
                         (t) => !engages.has(t.id) || engagement?.tireurId === t.id,
                       )}
+                      clubs={clubs.donnees ?? []}
+                      // `rafraichir` ne recharge que le match et ses engagements : la liste des
+                      // tireurs a son propre chargement, et le nouveau venu doit y entrer.
+                      onTireurCree={tireurs.recharger}
                       onTermine={rafraichir}
                       onAnnule={() => setPosteOuvert(null)}
                     />
@@ -161,6 +168,8 @@ function AffectationPoste({
   engagement,
   disciplines,
   tireurs,
+  clubs,
+  onTireurCree,
   onTermine,
   onAnnule,
 }: {
@@ -169,6 +178,8 @@ function AffectationPoste({
   engagement: EngagementListe | null;
   disciplines: Array<{ id: number; nom: string }>;
   tireurs: Array<{ id: number; nom: string; prenom: string; licence: string }>;
+  clubs: Array<{ id: number; nom: string }>;
+  onTireurCree: () => void;
   onTermine: () => void;
   onAnnule: () => void;
 }) {
@@ -180,8 +191,32 @@ function AffectationPoste({
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [confirmerPerte, setConfirmerPerte] = useState<string | null>(null);
+  const [creeTireur, setCreeTireur] = useState(false);
+  /*
+   * Le tireur qu'on vient de créer. Le parent recharge sa liste, mais de façon asynchrone : sans
+   * ce report, la liste déroulante afficherait un instant une case vide — sa valeur pointant sur un
+   * identifiant qu'aucune option ne porte encore.
+   */
+  const [nouveau, setNouveau] = useState<Tireur | null>(null);
 
   const changeDiscipline = engagement !== null && disciplineId !== engagement.disciplineId;
+  const choix =
+    nouveau && !tireurs.some((t) => t.id === nouveau.id) ? [...tireurs, nouveau] : tireurs;
+  const sansClub = clubs.length === 0;
+
+  /*
+   * Le même appel sert dans les deux rendus du panneau — celui de l'affectation et celui du fichier
+   * épuisé, où il est le plus utile. Une valeur et non un composant : déclaré ici, un composant
+   * serait recréé à chaque rendu, donc remonté.
+   */
+  const boutonNouveauTireur = (
+    <>
+      <button type="button" onClick={() => setCreeTireur(true)} disabled={sansClub}>
+        Nouveau tireur
+      </button>
+      {sansClub && <span className="aide">Créer d’abord un club : un tireur y est rattaché.</span>}
+    </>
+  );
 
   async function enregistrer(evenement: FormEvent, forcer = false) {
     evenement.preventDefault();
@@ -210,11 +245,30 @@ function AffectationPoste({
     }
   }
 
-  if (tireurs.length === 0 && !engagement) {
+  // Le formulaire prend toute la place du panneau : `AffectationPoste` est déjà un `<form>`, et
+  // deux formulaires imbriqués sont invalides — sans compter les deux « Enregistrer » concurrents.
+  if (creeTireur) {
+    return (
+      <FormulaireTireur
+        tireur={null}
+        clubs={clubs}
+        onTermine={(cree) => {
+          setNouveau(cree);
+          setTireurId(cree.id);
+          setCreeTireur(false);
+          onTireurCree();
+        }}
+        onAnnule={() => setCreeTireur(false)}
+      />
+    );
+  }
+
+  if (choix.length === 0 && !engagement) {
     return (
       <Carte titre={`Poste ${poste.numero}`}>
         <p>Tous les tireurs sont déjà engagés sur ce match.</p>
         <BarreActions>
+          {boutonNouveauTireur}
           <button type="button" onClick={onAnnule}>
             Fermer
           </button>
@@ -234,7 +288,7 @@ function AffectationPoste({
           <ChampSelection
             libelle="Tireur"
             valeur={tireurId}
-            options={tireurs.map((t) => ({
+            options={choix.map((t) => ({
               valeur: t.id,
               libelle: `${t.prenom} ${t.nom} (${t.licence})`,
             }))}
@@ -255,6 +309,11 @@ function AffectationPoste({
             aide="Facultatif"
           />
         </div>
+
+        {/* Sous les champs, et non dans la barre du bas : c'est une porte de sortie vers un autre
+            formulaire, pas une action sur celui-ci. Le tireur qui se présente au pas de tir sans
+            être au fichier est le cas courant — l'envoyer en Configuration coûtait six écrans. */}
+        {!confirmerPerte && <BarreActions>{boutonNouveauTireur}</BarreActions>}
 
         {confirmerPerte && (
           <div className="confirmation">
