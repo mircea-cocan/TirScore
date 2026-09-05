@@ -255,3 +255,30 @@ export function ResumeBilan({
     </p>
   );
 }
+
+/**
+ * Ce qu'un import de stands retirerait — le seul endroit où un import **efface** quelque chose.
+ *
+ * Partagé entre l'import de stands seuls et celui d'une compétition, qui porte tout le catalogue
+ * des stands et peut donc réduire un stand que la compétition ne touche même pas. Rien n'est
+ * affiché quand il n'y a rien à perdre : une série vierge n'a rien à annoncer.
+ */
+export function AvertissementPostes({
+  rapport,
+}: {
+  rapport: { postesSupprimes: number; engagementsSupprimes: number };
+}) {
+  if (rapport.postesSupprimes === 0) return null;
+
+  return (
+    <p className="avertissement">
+      <strong>{rapport.postesSupprimes}</strong> poste(s) seraient supprimés
+      {rapport.engagementsSupprimes > 0 && (
+        <>
+          , emportant <strong>{rapport.engagementsSupprimes}</strong> engagement(s) et leurs coups
+        </>
+      )}
+      .
+    </p>
+  );
+}

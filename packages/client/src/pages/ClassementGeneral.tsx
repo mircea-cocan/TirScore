@@ -43,7 +43,7 @@ export function ClassementGeneral() {
 
   if (!competition) {
     return (
-      <Page>
+      <Page titre="Classement général">
         <EtatVide message="Aucune compétition active.">
           <Link className="bouton" to="/configuration/competitions">
             Désigner une compétition
@@ -59,8 +59,9 @@ export function ClassementGeneral() {
   const tires = (matchs.donnees ?? []).filter((m) => m.moment <= instant).length;
 
   return (
-    // Ni titre ni compétition : l'onglet et l'en-tête de l'application les portent déjà.
-    <Page>
+    // Le titre nomme l'écran depuis que la ligne d'onglets a cédé la place à la navigation unique.
+    // La compétition active, elle, reste portée par l'en-tête de l'application.
+    <Page titre="Classement général">
       <Carte>
         <ChampSelection
           libelle="Discipline"

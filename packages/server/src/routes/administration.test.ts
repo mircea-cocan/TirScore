@@ -45,6 +45,68 @@ function compter(table: string): number {
   return (db.$client.prepare(`select count(*) as n from ${table}`).get() as { n: number }).n;
 }
 
+/**
+ * Une base en service contient des `scoring_config` écrits par les versions précédentes : eux ne
+ * repassent jamais par une écriture. Les traduire à la seule écriture ne suffisait pas — l'écran
+ * d'administration recevait un objet sans règle de mouche et ne s'affichait plus.
+ */
+describe('configurations écrites par une version antérieure', () => {
+  /** Écrit un `scoring_config` dans l'ancienne forme, sans passer par l'API. */
+  function insererTypeSerieAncien(nom: string, seuilMouche: number | null): void {
+    db.$client
+      .prepare(
+        `insert into type_serie (nom, famille_score, cible, nb_coups, nb_coups_retenus, scoring_config)
+         values (?, 'precision', 'C50', 10, null, ?)`,
+      )
+      .run(
+        nom,
+        JSON.stringify({
+          valeurs: { type: 'intervalle', min: 0, max: 10, pas: 1 },
+          bareme: { type: 'identite' },
+          seuilMouche,
+          seuilDix: 10,
+          tempsRequis: false,
+        }),
+      );
+  }
+
+  it('les rend au catalogue dans la forme courante', async () => {
+    insererTypeSerieAncien('Ancien avec seuil', 10.9);
+    insererTypeSerieAncien('Ancien sans seuil', null);
+
+    const reponse = await app.inject({ method: 'GET', url: '/api/types-serie' });
+
+    expect(reponse.statusCode).toBe(200);
+    const types = reponse.json() as Array<{
+      nom: string;
+      scoringConfig: { mouche: unknown; seuilMouche?: unknown };
+    }>;
+
+    const avec = types.find((t) => t.nom === 'Ancien avec seuil')!;
+    expect(avec.scoringConfig.mouche).toEqual({ type: 'deduite', seuil: 10.9 });
+    expect(avec.scoringConfig).not.toHaveProperty('seuilMouche');
+
+    const sans = types.find((t) => t.nom === 'Ancien sans seuil')!;
+    expect(sans.scoringConfig.mouche).toEqual({ type: 'aucune' });
+  });
+
+  it('les rend aussi au détail, que l’écran d’édition consomme', async () => {
+    insererTypeSerieAncien('Ancien avec seuil', 10.9);
+    const types = (await app.inject({ method: 'GET', url: '/api/types-serie' })).json() as Array<{
+      id: number;
+      nom: string;
+    }>;
+    const ancien = types.find((t) => t.nom === 'Ancien avec seuil')!;
+
+    const reponse = await app.inject({ method: 'GET', url: `/api/types-serie/${ancien.id}` });
+
+    expect(reponse.statusCode).toBe(200);
+    expect((reponse.json() as { scoringConfig: { mouche: unknown } }).scoringConfig.mouche).toEqual(
+      { type: 'deduite', seuil: 10.9 },
+    );
+  });
+});
+
 describe('modification du référentiel', () => {
   it('applique une modification partielle sans écraser le reste', async () => {
     const avant = (await app.inject({ method: 'GET', url: '/api/tireurs/1' })).json() as {

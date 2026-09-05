@@ -1,4 +1,9 @@
-import { calculerSerie, valeursSaisissables, type TypeSerie } from '@tirscore/shared';
+import {
+  calculerSerie,
+  moucheAutorisee,
+  valeursSaisissables,
+  type TypeSerie,
+} from '@tirscore/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -54,7 +59,7 @@ export function Saisie() {
 
   if (!competition) {
     return (
-      <Page titre="Saisie">
+      <Page classe="saisie" titre="Saisie">
         <EtatVide message="Aucune compétition active.">
           <Link className="bouton" to="/configuration/competitions">
             Désigner une compétition
@@ -69,7 +74,7 @@ export function Saisie() {
 
   if (!choisi) {
     return (
-      <Page titre="Saisie" description="Choisir le stand servi par ce téléphone.">
+      <Page classe="saisie" titre="Saisie" description="Choisir le stand servi par ce téléphone.">
         <MessageErreur message={stands.erreur} />
         <div className="segments">
           {liste.map((resume) => (
@@ -157,7 +162,7 @@ function ChoixPoste({
   onChoisir: (engagementId: number) => void;
 }) {
   return (
-    <Page titre={stand.stand.nom}>
+    <Page classe="saisie" titre={stand.stand.nom}>
       <div className="fil">
         {stand.match ? (
           <>
@@ -225,6 +230,8 @@ function aSaisir(ligne: LigneTableauDeBord): string {
 interface SerieLocale {
   ordre: number;
   valeurs: Array<number | null>;
+  /** Mouches alignées sur `valeurs` : sur cible entière, la valeur ne peut pas les coder. */
+  mouches: boolean[];
   temps: number | null;
 }
 
@@ -287,7 +294,14 @@ function SaisieSerie({
     const local = ordres.flatMap((ordre) => {
       const serie = detail.series.find((s) => s.ordre === ordre);
       return serie
-        ? [{ ordre, valeurs: serie.coups.map((c) => c.valeur), temps: serie.temps }]
+        ? [
+            {
+              ordre,
+              valeurs: serie.coups.map((c) => c.valeur),
+              mouches: serie.coups.map((c) => c.estMouche),
+              temps: serie.temps,
+            },
+          ]
         : [];
     });
     groupeRef.current = local;
@@ -315,7 +329,11 @@ function SaisieSerie({
    * le même (§6.3).
    */
   function toutEffacer() {
-    const suivant = groupeRef.current.map((s) => ({ ...s, valeurs: s.valeurs.map(() => null) }));
+    const suivant = groupeRef.current.map((s) => ({
+      ...s,
+      valeurs: s.valeurs.map(() => null),
+      mouches: s.mouches.map(() => false),
+    }));
     groupeRef.current = suivant;
     setGroupe(suivant);
     for (const serie of suivant) planifier(serie.ordre);
@@ -352,6 +370,7 @@ function SaisieSerie({
         if (!serie) continue;
         const { confirmee, reponse } = await envoyerSerie(engagementId, ordre, {
           valeurs: serie.valeurs,
+          mouches: serie.mouches,
           temps: serie.temps,
           version: versionRef.current,
         });
@@ -410,7 +429,7 @@ function SaisieSerie({
   return (
     // Sans titre : l'espace vertical sert mieux le clavier, et les pastilles de séries disent déjà
     // quel groupe est en cours.
-    <Page>
+    <Page classe="saisie saisie--tirs">
       {/* `fil--serre` : ce bandeau ne se replie pas. Le total doit rester sur la ligne, c'est le
           nom du tireur qui se tronque quand la place manque. */}
       <div className="fil fil--serre">
@@ -479,7 +498,17 @@ function SaisieSerie({
             if (!serie) return;
             const valeurs = [...serie.valeurs];
             valeurs[index] = valeur;
-            modifier(ordre, { valeurs });
+            // Changer la valeur d'un coup lui retire sa mouche : elle portait sur l'ancien impact.
+            const mouches = [...serie.mouches];
+            mouches[index] = false;
+            modifier(ordre, { valeurs, mouches });
+          }}
+          onBasculerMouche={(ordre, index) => {
+            const serie = groupeRef.current.find((s) => s.ordre === ordre);
+            if (!serie) return;
+            const mouches = [...serie.mouches];
+            mouches[index] = !mouches[index];
+            modifier(ordre, { mouches });
           }}
           onToutEffacer={toutEffacer}
         />
@@ -580,6 +609,7 @@ function ClavierSerie({
   groupe,
   typeDe,
   onPoser,
+  onBasculerMouche,
   onToutEffacer,
 }: {
   groupe: SerieLocale[];
@@ -587,16 +617,36 @@ function ClavierSerie({
    *  et de `nbCoupsRetenus` — sans quoi un TAR 13/10 compterait ses treize coups. */
   typeDe: (ordre: number) => TypeSerie | null;
   onPoser: (ordre: number, index: number, valeur: number | null) => void;
+  onBasculerMouche: (ordre: number, index: number) => void;
   onToutEffacer: () => void;
 }) {
   // Les coups des séries du groupe mis bout à bout : le curseur ne connaît que cette suite.
   const emplacements = groupe.flatMap((serie) =>
-    serie.valeurs.map((valeur, index) => ({ ordre: serie.ordre, index, valeur })),
+    serie.valeurs.map((valeur, index) => ({
+      ordre: serie.ordre,
+      index,
+      valeur,
+      mouche: serie.mouches[index] ?? false,
+    })),
   );
   const [coupActif, setCoupActif] = useState(0);
   const actif = emplacements[coupActif];
   const scoringConfig = actif ? (typeDe(actif.ordre)?.scoringConfig ?? null) : null;
   const valeurs = scoringConfig ? valeursSaisissables(scoringConfig.valeurs) : null;
+
+  /**
+   * Coup que le bouton mouche marquera : **le dernier saisi**.
+   *
+   * La mouche s'annonce après la valeur, or poser une valeur avance le curseur : au moment du tap,
+   * le curseur est déjà sur l'emplacement suivant, encore vide. On vise donc celui d'avant — sauf
+   * si l'opérateur a sélectionné lui-même un coup déjà renseigné, pour le corriger.
+   */
+  const cibleMouche = actif?.valeur != null ? actif : emplacements[coupActif - 1];
+  // Sa propre configuration, et non celle du curseur : sur une paire, les deux séries du groupe
+  // peuvent être de types différents. La règle vient du moteur partagé, l'écran ne la redit pas.
+  const configMouche = cibleMouche ? (typeDe(cibleMouche.ordre)?.scoringConfig ?? null) : null;
+  const mouchePossible =
+    configMouche !== null && moucheAutorisee(cibleMouche?.valeur ?? null, configMouche);
 
   /**
    * Total de la série, calculé ici et maintenant.
@@ -614,7 +664,11 @@ function ClavierSerie({
       temps: serie.temps,
       // Seul `phasesDe` s'en sert : sans effet sur le total d'une série.
       phase: null,
-      coups: serie.valeurs.map((valeur, index) => ({ ordre: index + 1, valeur })),
+      coups: serie.valeurs.map((valeur, index) => ({
+        ordre: index + 1,
+        valeur,
+        mouche: serie.mouches[index] ?? false,
+      })),
     }).total;
   }
 
@@ -623,6 +677,12 @@ function ClavierSerie({
     onPoser(actif.ordre, actif.index, valeur);
     // La saisie avance seule : l'opérateur enchaîne les coups sans lever le pouce.
     setCoupActif((precedent) => Math.min(precedent + 1, emplacements.length - 1));
+  }
+
+  /** Marque le dernier coup saisi, sans avancer le curseur : la mouche ne consomme pas d'emplacement. */
+  function basculerMouche() {
+    if (!cibleMouche || !mouchePossible) return;
+    onBasculerMouche(cibleMouche.ordre, cibleMouche.index);
   }
 
   /**
@@ -669,6 +729,9 @@ function ClavierSerie({
                     onClick={() => setCoupActif(decalage + index)}
                   >
                     {valeur ?? '·'}
+                    {/* La mouche se lit sur la pastille : c'est là que l'opérateur relit sa série
+                        avant de la valider, pas dans le clavier. */}
+                    {serie.mouches[index] && <span className="coup-mouche">✻</span>}
                   </button>
                 </li>
               ))}
@@ -691,6 +754,18 @@ function ClavierSerie({
               {valeur}
             </button>
           ))
+        )}
+        {/* N'apparaît que si le type de série saisit la mouche : ailleurs, elle se déduit de la
+            valeur ou n'existe pas, et une touche inerte encombrerait le pouce. */}
+        {actif && typeDe(actif.ordre)?.scoringConfig.mouche.type === 'saisie' && (
+          <button
+            type="button"
+            className={cibleMouche?.mouche ? 'mouche posee' : 'mouche'}
+            disabled={!mouchePossible}
+            onClick={basculerMouche}
+          >
+            ✻
+          </button>
         )}
         <button type="button" className="effacer" onClick={toutEffacer}>
           effacer

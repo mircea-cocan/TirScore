@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, type EngagementListe, type Poste } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
@@ -30,7 +30,9 @@ export function MatchDetailPage() {
   const stands = useChargement(() => api.stands.lister());
   const disciplines = useChargement(() => api.disciplines.lister());
 
-  const [posteVise, setPosteVise] = useState<Poste | null>(null);
+  // L'identifiant seul, et non le poste : le panneau se rend dans la grille, où le poste est déjà en
+  // main. Un instantané de moins à tenir à jour au rechargement.
+  const [posteOuvert, setPosteOuvert] = useState<number | null>(null);
   const [editeMatch, setEditeMatch] = useState(false);
 
   if (match.chargement && !match.donnees) return <Chargement />;
@@ -45,7 +47,7 @@ export function MatchDetailPage() {
   function rafraichir() {
     match.recharger();
     engagements.recharger();
-    setPosteVise(null);
+    setPosteOuvert(null);
   }
 
   return (
@@ -95,46 +97,60 @@ export function MatchDetailPage() {
         <ul className="plan">
           {detail.postes.map((poste) => {
             const engagement = parPoste.get(poste.id);
+            const ouvert = posteOuvert === poste.id;
+            const classes = ['poste', engagement ? 'poste--occupe' : 'poste--libre'];
+            if (ouvert) classes.push('poste--ouvert');
             return (
-              <li key={poste.id}>
-                <button
-                  type="button"
-                  className={engagement ? 'poste poste--occupe' : 'poste poste--libre'}
-                  onClick={() => setPosteVise(posteVise?.id === poste.id ? null : poste)}
-                >
-                  <span className="numero">{poste.numero}</span>
-                  {engagement ? (
-                    <>
-                      <span className="nom">
-                        {engagement.tireur.nom} {engagement.tireur.prenom}
-                      </span>
-                      <span className="secondaire">
-                        {engagement.totalCalcule ?? '—'} · {engagement.disciplineNom}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="nom">libre</span>
-                  )}
-                </button>
-              </li>
+              // Le poste et son panneau sont deux cases de la grille, pas une : le poste garde sa
+              // taille et se marque au fond bleu, le panneau prend la rangée qui suit. La `key` du
+              // fragment porte les deux, ce qui remonte le formulaire quand on change de poste.
+              <Fragment key={poste.id}>
+                <li>
+                  <button
+                    type="button"
+                    className={classes.join(' ')}
+                    aria-expanded={ouvert}
+                    onClick={() => setPosteOuvert(ouvert ? null : poste.id)}
+                  >
+                    <span className="numero">{poste.numero}</span>
+                    {engagement ? (
+                      <>
+                        <span className="nom">
+                          {engagement.tireur.prenom} {engagement.tireur.nom}
+                        </span>
+                        <span className="secondaire">
+                          {engagement.totalCalcule ?? '—'} · {engagement.disciplineNom}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="nom">libre</span>
+                    )}
+                  </button>
+                </li>
+
+                {/* Le remontage n'est pas cosmétique : `AffectationPoste` n'initialise ses champs
+                    qu'au montage. Rendu à position fixe, il gardait le tireur et la discipline du
+                    poste précédent quand on passait de l'un à l'autre sans fermer. */}
+                {ouvert && (
+                  <li className="panneau-poste">
+                    <AffectationPoste
+                      matchId={matchId}
+                      poste={poste}
+                      engagement={engagement ?? null}
+                      disciplines={detail.disciplines}
+                      tireurs={(tireurs.donnees ?? []).filter(
+                        (t) => !engages.has(t.id) || engagement?.tireurId === t.id,
+                      )}
+                      onTermine={rafraichir}
+                      onAnnule={() => setPosteOuvert(null)}
+                    />
+                  </li>
+                )}
+              </Fragment>
             );
           })}
         </ul>
       </Carte>
-
-      {posteVise && (
-        <AffectationPoste
-          matchId={matchId}
-          poste={posteVise}
-          engagement={parPoste.get(posteVise.id) ?? null}
-          disciplines={detail.disciplines}
-          tireurs={(tireurs.donnees ?? []).filter(
-            (t) => !engages.has(t.id) || parPoste.get(posteVise.id)?.tireurId === t.id,
-          )}
-          onTermine={rafraichir}
-          onAnnule={() => setPosteVise(null)}
-        />
-      )}
     </Page>
   );
 }
@@ -220,7 +236,7 @@ function AffectationPoste({
             valeur={tireurId}
             options={tireurs.map((t) => ({
               valeur: t.id,
-              libelle: `${t.nom} ${t.prenom} (${t.licence})`,
+              libelle: `${t.prenom} ${t.nom} (${t.licence})`,
             }))}
             onChange={setTireurId}
           />
@@ -274,7 +290,7 @@ function AffectationPoste({
             </button>
             {engagement && (
               <BoutonSuppression
-                libelle={`l’engagement de ${engagement.tireur.nom} ${engagement.tireur.prenom}`}
+                libelle={`l’engagement de ${engagement.tireur.prenom} ${engagement.tireur.nom}`}
                 chargerImpact={() => api.engagements.impact(engagement.id)}
                 supprimer={() => api.engagements.supprimer(engagement.id)}
                 onSupprime={onTermine}

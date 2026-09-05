@@ -35,11 +35,17 @@ export function Matchs() {
     (disciplines.donnees?.length ?? 0) > 0;
 
   return (
-    // Ni titre ni compétition : l'onglet et l'en-tête de l'application les portent déjà. Seule
-    // l'action reste, et garde sa place à droite.
+    // Le titre nomme l'écran depuis que la ligne d'onglets a cédé la place à la navigation unique.
+    // La compétition active, elle, reste portée par l'en-tête de l'application.
     <Page
+      titre="Tous les matchs"
       action={
-        <button type="button" onClick={() => setCreation(true)} disabled={!pret}>
+        <button
+          type="button"
+          className="principal"
+          onClick={() => setCreation(true)}
+          disabled={!pret}
+        >
           Nouveau match
         </button>
       }

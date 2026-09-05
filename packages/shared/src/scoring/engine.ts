@@ -1,4 +1,4 @@
-import type { CritereDepartage, DepartConfig } from '../domain/config.js';
+import type { CritereDepartage, DepartConfig, RegleMouche } from '../domain/config.js';
 import { CRITERES_DEPARTAGE_DEFAUT } from '../domain/config.js';
 import type {
   CoupCalcule,
@@ -9,7 +9,7 @@ import type {
   SerieSaisie,
   TypeSerie,
 } from '../domain/types.js';
-import { estDix, estMouche, pointsDuCoup, valeurAutorisee } from './bareme.js';
+import { estDix, estMouche, moucheAutorisee, pointsDuCoup, valeurAutorisee } from './bareme.js';
 import { sommeExacte } from './nombres.js';
 import { strategiePour } from './strategies.js';
 
@@ -39,7 +39,11 @@ export function genererStructure(discipline: DisciplineComplete): SerieSaisie[] 
     typeSerie,
     temps: null,
     phase,
-    coups: Array.from({ length: typeSerie.nbCoups }, (_, i) => ({ ordre: i + 1, valeur: null })),
+    coups: Array.from({ length: typeSerie.nbCoups }, (_, i) => ({
+      ordre: i + 1,
+      valeur: null,
+      mouche: false,
+    })),
   }));
 }
 
@@ -78,7 +82,7 @@ export function calculerSerie(serie: SerieSaisie): SerieCalculee {
       valeur: coup.valeur,
       points: strategie.pointsDuCoup(coup.valeur, config),
       retenu: true,
-      estMouche: estMouche(coup.valeur, config),
+      estMouche: estMouche(coup, config),
       estDix: estDix(coup.valeur, config),
     }));
 
@@ -240,14 +244,24 @@ export interface ErreurSaisie {
   message: string;
 }
 
+/** Pourquoi une mouche est refusée sur ce coup — le message dit quoi corriger, pas seulement quoi. */
+function refusDeMouche(nomTypeSerie: string, regle: RegleMouche, valeur: number | null): string {
+  if (regle.type !== 'saisie') {
+    return `Le type de série « ${nomTypeSerie} » ne saisit pas la mouche`;
+  }
+  if (valeur === null) return 'Mouche posée sur un emplacement de coup resté vide';
+  return `Mouche impossible sur un coup à ${valeur} : « ${nomTypeSerie} » l'attend à partir de ${regle.valeurMinimale}`;
+}
+
 /**
- * Vérifie une soumission de série avant écriture : nombre de coups et domaine des valeurs.
+ * Vérifie une soumission de série avant écriture : nombre de coups, domaine des valeurs et mouches.
  * Les valeurs `null` (emplacement laissé vide) sont acceptées : la saisie peut être partielle.
  */
 export function validerSaisieSerie(
   typeSerie: TypeSerie,
   valeurs: readonly (number | null)[],
   temps: number | null = null,
+  mouches: readonly boolean[] = [],
 ): ErreurSaisie[] {
   const erreurs: ErreurSaisie[] = [];
 
@@ -255,6 +269,13 @@ export function validerSaisieSerie(
     erreurs.push({
       ordre: null,
       message: `${valeurs.length} coup(s) soumis pour un type de série qui en attend ${typeSerie.nbCoups}`,
+    });
+  }
+
+  if (mouches.length > 0 && mouches.length !== valeurs.length) {
+    erreurs.push({
+      ordre: null,
+      message: `${mouches.length} mouche(s) soumise(s) pour ${valeurs.length} coup(s)`,
     });
   }
 
@@ -266,6 +287,15 @@ export function validerSaisieSerie(
         message: `Valeur ${valeur} hors du domaine autorisé pour « ${typeSerie.nom} »`,
       });
     }
+  });
+
+  // Un drapeau qu'on accepterait sans le compter serait pire qu'un refus : la feuille du tireur
+  // afficherait une mouche que le départage ignore.
+  mouches.forEach((mouche, index) => {
+    const valeur = valeurs[index] ?? null;
+    if (!mouche || moucheAutorisee(valeur, typeSerie.scoringConfig)) return;
+    const regle = typeSerie.scoringConfig.mouche;
+    erreurs.push({ ordre: index + 1, message: refusDeMouche(typeSerie.nom, regle, valeur) });
   });
 
   if (typeSerie.scoringConfig.tempsRequis && temps !== null && temps <= 0) {

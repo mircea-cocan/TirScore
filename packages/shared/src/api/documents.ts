@@ -120,12 +120,17 @@ export type DocumentTireurs = z.infer<typeof documentTireursSchema>;
 // Compétition complète
 // ---------------------------------------------------------------------------
 
-/** Une série telle qu'elle a été tirée : ses valeurs brutes, et son temps s'il y en a un. */
+/** Une série telle qu'elle a été tirée : ses valeurs brutes, ses mouches, et son temps s'il y en a un. */
 export const serieDocumentSchema = z.object({
   ordre: z.number().int().positive(),
   temps: z.number().positive().nullable().default(null),
   /** Valeurs dans l'ordre de tir ; `null` = emplacement resté vide. */
   valeurs: z.array(z.number().nullable()),
+  /**
+   * Mouches alignées sur `valeurs`, omises quand la série n'en porte aucune.
+   * Absent ⇒ aucune mouche : les documents antérieurs restent donc lisibles.
+   */
+  mouches: z.array(z.boolean()).optional(),
 });
 export type SerieDocument = z.infer<typeof serieDocumentSchema>;
 
@@ -158,11 +163,16 @@ export const competitionDocumentSchema = z.object({
 });
 
 /**
- * Document autoportant d'une compétition : elle, tout ce qu'elle référence, et ses résultats.
+ * Document autoportant d'une compétition : elle, **tout le catalogue du club**, et ses résultats.
  *
- * Il sert à archiver une saison, à la reprendre sur une autre instance, ou à transmettre les
- * résultats d'un interclub. Le référentiel embarqué est limité à ce que la compétition utilise :
- * inutile d'emporter tout le catalogue du club.
+ * Il sert à archiver une saison, à la reprendre sur une autre instance, à transmettre les résultats
+ * d'un interclub — et à emporter la compétition sur l'appareil autonome. C'est ce dernier usage qui
+ * commande le périmètre : le référentiel embarqué n'est pas réduit à ce que la compétition emploie,
+ * sans quoi l'appareil ne pourrait créer de match que sur les disciplines déjà programmées, ni
+ * engager un licencié qui n'a encore tiré nulle part.
+ *
+ * Contrepartie assumée : une archive transmise à un club voisin emporte aussi la liste complète des
+ * licenciés.
  */
 export const documentCompetitionSchema = z.object({
   format: z.literal('tirscore.competition'),
@@ -240,6 +250,15 @@ export interface RapportImportCompetition {
   tireurs: BilanImport;
   matchs: BilanImport;
   engagements: BilanImport;
+  /**
+   * Postes que l'import retirerait, et engagements emportés avec eux.
+   *
+   * Le document porte tout le catalogue des stands : en mode `remplacer`, il peut donc réduire le
+   * nombre de postes d'un stand que la compétition ne touche même pas. L'aperçu doit l'annoncer
+   * avant qu'on confirme, comme le fait déjà l'import de stands seuls.
+   */
+  postesSupprimes: number;
+  engagementsSupprimes: number;
   /** Coups réellement écrits — le reste du document n'est que du référentiel. */
   coupsEcrits: number;
   /** Ce que l'import n'a pas pu reprendre, énoncé plutôt que passé sous silence. */

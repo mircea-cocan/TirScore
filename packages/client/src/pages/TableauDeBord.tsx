@@ -32,7 +32,7 @@ export function TableauDeBord() {
 
   if (!competition) {
     return (
-      <Page>
+      <Page titre="Tableau de bord">
         <EtatVide message="Aucune compétition active.">
           <Link className="bouton" to="/configuration/competitions">
             Désigner une compétition
@@ -43,9 +43,10 @@ export function TableauDeBord() {
   }
 
   return (
-    // Ni titre ni compétition : l'onglet dit sur quel écran on est, l'en-tête dit quelle
-    // compétition est active. Les répéter coûtait deux lignes à chaque écran.
-    <Page>
+    // Le titre porte le nom de l'écran depuis que la ligne d'onglets a cédé la place à la
+    // navigation unique : sans lui, plus rien ne dirait où l'on est. La compétition, elle, reste
+    // à l'en-tête de l'application — la répéter ici coûterait une ligne pour rien.
+    <Page titre="Tableau de bord">
       <MessageErreur message={stands.erreur} />
 
       {stands.donnees && stands.donnees.stands.length === 0 && (

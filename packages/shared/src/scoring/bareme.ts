@@ -20,10 +20,34 @@ export function pointsDuCoup(valeur: number | null, config: ScoringConfig): numb
   }
 }
 
-/** Mouche / centre : déduit de la valeur du coup lorsque la cible a un anneau intérieur. */
-export function estMouche(valeur: number | null, config: ScoringConfig): boolean {
-  if (valeur === null || config.seuilMouche === null) return false;
-  return valeur >= config.seuilMouche;
+/**
+ * Mouche / centre du coup, selon la règle du type de série (§5.2).
+ *
+ * `deduite` : la valeur code le centre (cible décimale). `saisie` : la valeur ne peut pas le coder
+ * (anneaux entiers), le coup porte l'information lui-même.
+ */
+export function estMouche(
+  coup: { valeur: number | null; mouche?: boolean },
+  config: ScoringConfig,
+): boolean {
+  switch (config.mouche.type) {
+    case 'aucune':
+      return false;
+    case 'deduite':
+      return coup.valeur !== null && coup.valeur >= config.mouche.seuil;
+    case 'saisie':
+      return coup.mouche === true && moucheAutorisee(coup.valeur, config);
+  }
+}
+
+/**
+ * La mouche peut-elle être posée sur ce coup ? Une seule réponse pour la validation serveur et
+ * pour le clavier de saisie : le drapeau n'a de sens que sur un coup renseigné, assez haut, et
+ * d'un type de série qui le saisit.
+ */
+export function moucheAutorisee(valeur: number | null, config: ScoringConfig): boolean {
+  if (config.mouche.type !== 'saisie' || valeur === null) return false;
+  return config.mouche.valeurMinimale === null || valeur >= config.mouche.valeurMinimale;
 }
 
 /** Coup comptant comme un « 10 » pour le départage. */

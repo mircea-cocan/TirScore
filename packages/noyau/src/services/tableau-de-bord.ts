@@ -1,4 +1,4 @@
-import type { PhaseCalculee, SerieSaisie, SourceMatchActif } from '@tirscore/shared';
+import type { CoupSaisi, PhaseCalculee, SerieSaisie, SourceMatchActif } from '@tirscore/shared';
 import { calculerEngagement, matchsActifsParStand } from '@tirscore/shared';
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/types.js';
@@ -189,7 +189,7 @@ function seriesDuMatch(db: Db, matchId: number): Map<number, SerieSaisie[]> {
   if (series.length === 0) return new Map();
 
   const coups = db
-    .select({ serieId: coup.serieId, ordre: coup.ordre, valeur: coup.valeur })
+    .select({ serieId: coup.serieId, ordre: coup.ordre, valeur: coup.valeur, mouche: coup.mouche })
     .from(coup)
     .where(
       inArray(
@@ -200,10 +200,10 @@ function seriesDuMatch(db: Db, matchId: number): Map<number, SerieSaisie[]> {
     .orderBy(asc(coup.ordre))
     .all();
 
-  const coupsParSerie = new Map<number, Array<{ ordre: number; valeur: number | null }>>();
+  const coupsParSerie = new Map<number, CoupSaisi[]>();
   for (const c of coups) {
     const liste = coupsParSerie.get(c.serieId);
-    const entree = { ordre: c.ordre, valeur: c.valeur };
+    const entree = { ordre: c.ordre, valeur: c.valeur, mouche: c.mouche };
     if (liste) liste.push(entree);
     else coupsParSerie.set(c.serieId, [entree]);
   }

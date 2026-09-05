@@ -29,6 +29,9 @@ export function Disciplines() {
   if (disciplines.chargement && !disciplines.donnees) return <Chargement />;
 
   const catalogue = types.donnees ?? [];
+  // La discipline en cours d'édition, s'il y en a une : c'est elle que la liste remplace par le
+  // formulaire, à sa place. La création, elle, n'a aucune ligne à prendre et reste en tête.
+  const enEdition = edite !== null && edite !== 'nouveau' ? edite : null;
 
   return (
     <Page
@@ -68,9 +71,9 @@ export function Disciplines() {
         <EtatVide message="Créer d’abord des types de série : une discipline les enchaîne." />
       )}
 
-      {edite && (
+      {edite === 'nouveau' && (
         <FormulaireDiscipline
-          discipline={edite === 'nouveau' ? null : edite}
+          discipline={null}
           catalogue={catalogue}
           onTermine={() => {
             setEdite(null);
@@ -83,25 +86,40 @@ export function Disciplines() {
       {disciplines.donnees?.length === 0 ? (
         <EtatVide message="Aucune discipline enregistrée." />
       ) : (
-        disciplines.donnees?.map((discipline) => (
-          <Carte key={discipline.id}>
-            <div className="entete-serie">
-              <h3>{discipline.nom}</h3>
-              <div className="colonne-actions">
-                <button type="button" onClick={() => setEdite(discipline)}>
-                  Modifier
-                </button>
-                <BoutonSuppression
-                  libelle={`la discipline « ${discipline.nom} »`}
-                  chargerImpact={() => api.disciplines.impact(discipline.id)}
-                  supprimer={() => api.disciplines.supprimer(discipline.id)}
-                  onSupprime={disciplines.recharger}
-                />
+        disciplines.donnees?.map((discipline) =>
+          // Le formulaire prend la place de la discipline qu'il modifie : ce qui la précède ne
+          // bouge pas, et on n'a pas à remonter la page pour trouver les champs.
+          enEdition?.id === discipline.id ? (
+            <FormulaireDiscipline
+              key={discipline.id}
+              discipline={discipline}
+              catalogue={catalogue}
+              onTermine={() => {
+                setEdite(null);
+                disciplines.recharger();
+              }}
+              onAnnule={() => setEdite(null)}
+            />
+          ) : (
+            <Carte key={discipline.id}>
+              <div className="entete-serie">
+                <h3>{discipline.nom}</h3>
+                <div className="colonne-actions">
+                  <button type="button" onClick={() => setEdite(discipline)}>
+                    Modifier
+                  </button>
+                  <BoutonSuppression
+                    libelle={`la discipline « ${discipline.nom} »`}
+                    chargerImpact={() => api.disciplines.impact(discipline.id)}
+                    supprimer={() => api.disciplines.supprimer(discipline.id)}
+                    onSupprime={disciplines.recharger}
+                  />
+                </div>
               </div>
-            </div>
-            <ResumeDiscipline discipline={discipline} />
-          </Carte>
-        ))
+              <ResumeDiscipline discipline={discipline} />
+            </Carte>
+          ),
+        )
       )}
     </Page>
   );

@@ -28,9 +28,18 @@ export function Tireurs() {
   if (tireurs.chargement && !tireurs.donnees) return <Chargement />;
 
   const listeClubs = clubs.donnees ?? [];
+  // Le tireur en cours de modification, s'il y en a un : c'est sa ligne que le formulaire remplace.
+  // La création n'a aucune ligne à prendre et reste en tête.
+  const enEdition = edite !== null && edite !== 'nouveau' ? edite : null;
   const recherche = filtre.trim().toLowerCase();
-  const visibles = (tireurs.donnees ?? []).filter((t) =>
-    recherche === '' ? true : `${t.nom} ${t.prenom} ${t.licence}`.toLowerCase().includes(recherche),
+  const visibles = (tireurs.donnees ?? []).filter(
+    (t) =>
+      // Le tireur qu'on modifie reste visible quoi qu'on tape : le formulaire ayant pris sa ligne,
+      // le filtrer emporterait la saisie en cours sans rien dire.
+      t.id === enEdition?.id ||
+      (recherche === ''
+        ? true
+        : `${t.nom} ${t.prenom} ${t.licence}`.toLowerCase().includes(recherche)),
   );
 
   return (
@@ -62,9 +71,9 @@ export function Tireurs() {
         <EtatVide message="Créer d’abord un club : un tireur y est rattaché." />
       )}
 
-      {edite && (
+      {edite === 'nouveau' && (
         <FormulaireTireur
-          tireur={edite === 'nouveau' ? null : edite}
+          tireur={null}
           clubs={listeClubs}
           onTermine={() => {
             setEdite(null);
@@ -93,27 +102,45 @@ export function Tireurs() {
               </tr>
             </thead>
             <tbody>
-              {visibles.map((tireur) => (
-                <tr key={tireur.id}>
-                  <td>{tireur.licence}</td>
-                  <td>
-                    {tireur.nom} {tireur.prenom}
-                  </td>
-                  <td>{tireur.clubNom ?? '—'}</td>
-                  <td>{categorieLisible(tireur)}</td>
-                  <td className="colonne-actions">
-                    <button type="button" onClick={() => setEdite(tireur)}>
-                      Modifier
-                    </button>
-                    <BoutonSuppression
-                      libelle={`le tireur ${tireur.nom} ${tireur.prenom}`}
-                      chargerImpact={() => api.tireurs.impact(tireur.id)}
-                      supprimer={() => api.tireurs.supprimer(tireur.id)}
-                      onSupprime={tireurs.recharger}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {visibles.map((tireur) =>
+                // Le formulaire remplace la ligne qu'il modifie, sur toute la largeur du tableau :
+                // ce qui la précède ne bouge pas, et les champs s'ouvrent sous les yeux.
+                enEdition?.id === tireur.id ? (
+                  <tr key={tireur.id} className="ligne-edition">
+                    <td colSpan={5}>
+                      <FormulaireTireur
+                        tireur={tireur}
+                        clubs={listeClubs}
+                        onTermine={() => {
+                          setEdite(null);
+                          tireurs.recharger();
+                        }}
+                        onAnnule={() => setEdite(null)}
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={tireur.id}>
+                    <td>{tireur.licence}</td>
+                    <td>
+                      {tireur.nom} {tireur.prenom}
+                    </td>
+                    <td>{tireur.clubNom ?? '—'}</td>
+                    <td>{categorieLisible(tireur)}</td>
+                    <td className="colonne-actions">
+                      <button type="button" onClick={() => setEdite(tireur)}>
+                        Modifier
+                      </button>
+                      <BoutonSuppression
+                        libelle={`le tireur ${tireur.nom} ${tireur.prenom}`}
+                        chargerImpact={() => api.tireurs.impact(tireur.id)}
+                        supprimer={() => api.tireurs.supprimer(tireur.id)}
+                        onSupprime={tireurs.recharger}
+                      />
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
           {visibles.length === 0 && <p className="secondaire">Aucun tireur ne correspond.</p>}

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type Stand } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
-import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
+import { AvertissementPostes, ImportExport, ResumeBilan } from '../composants/ImportExport.js';
 import { BarreActions, ChampNombre, ChampTexte, MessageErreur } from '../composants/Formulaire.js';
 import { Carte, Chargement, EtatVide, Page } from '../composants/Page.js';
 import { messageDErreur, useChargement } from '../hooks/useChargement.js';
@@ -32,18 +32,7 @@ export function Stands() {
             resume={(rapport) => (
               <>
                 <ResumeBilan titre="Stands" bilan={rapport.stands} />
-                {rapport.postesSupprimes > 0 && (
-                  <p className="avertissement">
-                    <strong>{rapport.postesSupprimes}</strong> poste(s) seraient supprimés
-                    {rapport.engagementsSupprimes > 0 && (
-                      <>
-                        , emportant <strong>{rapport.engagementsSupprimes}</strong> engagement(s) et
-                        leurs coups
-                      </>
-                    )}
-                    .
-                  </p>
-                )}
+                <AvertissementPostes rapport={rapport} />
               </>
             )}
             onImporte={recharger}

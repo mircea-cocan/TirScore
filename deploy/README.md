@@ -308,6 +308,47 @@ Passer plus tard à un routeur dédié ne relève que de la configuration systè
 > Wi-Fi sans Internet, et l'application reste inaccessible même si le hotspot et Avahi fonctionnent
 > correctement.
 
+### Android ne résout pas les noms `.local` : servir le nom en DNS
+
+Avahi ne suffit pas pour les téléphones Android. **Android n'a pas de résolveur mDNS câblé dans son
+résolveur système** : une application doit passer explicitement par `NsdManager`, ce que Chrome ne
+fait pas. `https://tirscore.local` échoue donc à la résolution alors qu'Avahi publie correctement —
+le même nom fonctionnant depuis un PC Linux, un Mac ou un iPhone. Ce n'est pas un défaut de
+configuration, c'est le comportement d'Android.
+
+En point d'accès, la sortie est directe : le mode partagé de NetworkManager lance un **dnsmasq** qui
+sert le DHCP *et* le DNS, et qui s'annonce lui-même comme serveur DNS aux clients. Lui apprendre le
+nom suffit — le téléphone reçoit alors une réponse DNS unicast ordinaire, sans mDNS.
+
+```bash
+# l'adresse de l'interface partagée (10.42.0.1 par défaut)
+ip -4 addr show dev wlan0
+
+sudo mkdir -p /etc/NetworkManager/dnsmasq-shared.d
+echo 'address=/tirscore.local/10.42.0.1' |
+  sudo tee /etc/NetworkManager/dnsmasq-shared.d/tirscore.conf
+
+# relancer la connexion partagée relance dnsmasq
+sudo nmcli connection down Hotspot && sudo nmcli connection up Hotspot
+```
+
+Reconnecter ensuite le téléphone au Wi-Fi, pour qu'il reprenne un bail DHCP.
+
+L'adresse écrite là n'entame pas la règle du §8 : elle vit dans la configuration réseau de la
+machine, pas dans l'application, qui continue de ne connaître qu'un nom. Changer de topologie —
+routeur dédié, autre plan d'adressage — ne demande que de refaire cette ligne.
+
+Trois réglages du téléphone contournent silencieusement ce DNS, à vérifier avant de chercher plus
+loin :
+
+- **données mobiles** actives (voir l'encadré ci-dessus) ;
+- **DNS privé** (*Paramètres > Réseau > DNS privé*) réglé sur un nom d'hôte : tout part en DoT et
+  ignore le DHCP. À passer sur *Désactivé* ;
+- **DNS sécurisé de Chrome** (`chrome://settings/security`) : même effet.
+
+Derrière un routeur plutôt qu'en point d'accès, le principe ne change pas : déclarer le nom dans le
+DNS du routeur.
+
 ## 6. Certificat local et téléphones
 
 HTTPS conditionne toute la résilience de la saisie hors-ligne : sans contexte sécurisé, le *service
@@ -460,7 +501,8 @@ fichier, qui seule conserve les coups.
 | Le serveur répond mais l'écran est blanc | `STATIC_DIR` pointe à côté, ou `packages/client/dist` n'a pas été copié |
 | Réponse en HTTP alors qu'un certificat est configuré | Les deux fichiers `TLS_*` doivent exister *et* être lisibles par le compte de service |
 | Le téléphone refuse le certificat | Certificat racine non installé, ou installé sans confiance totale (iOS) |
-| `tirscore.local` introuvable | Nom de la machine, `avahi-daemon` actif, port 5353/UDP ouvert ; sur Android en point d'accès sans Internet, couper les données mobiles (§5) |
+| `tirscore.local` introuvable | Nom de la machine, `avahi-daemon` actif, port 5353/UDP ouvert. **Depuis Android, Avahi ne suffit jamais** : servir le nom par le dnsmasq du point d'accès, et vérifier données mobiles / DNS privé / DNS sécurisé de Chrome ([§5](#android-ne-résout-pas-les-noms-local--servir-le-nom-en-dns)) |
+| Le nom échoue mais l'IP répond | C'est la résolution seule : voir la ligne précédente. L'inverse — ni l'un ni l'autre — relève de l'écoute, du pare-feu ou du schéma (`https` sans `TLS_*` configuré) |
 | `EACCES` sur le port 443 | Sous Linux : `AmbientCapabilities=CAP_NET_BIND_SERVICE` dans l'unité, ou installer sur `--port 8443` |
 | Le service tourne mais la base ne bouge pas | `DATABASE_FILE` pointe ailleurs que la base consultée |
 | Une mise à jour ne change rien à l'écran | Artefacts non reconstruits : relancer avec `--construire` / `-Construire`, puis vérifier la date de `packages/client/dist/index.html` |

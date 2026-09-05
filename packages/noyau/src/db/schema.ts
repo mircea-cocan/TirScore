@@ -6,8 +6,10 @@ import type {
   Sexe,
   TypeCompetition,
 } from '@tirscore/shared';
+import { scoringConfigSchema } from '@tirscore/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
+  customType,
   index,
   integer,
   primaryKey,
@@ -32,6 +34,21 @@ import {
  */
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
+
+/**
+ * `scoring_config`, relu par son schéma Zod **à chaque lecture**.
+ *
+ * Le schéma sait traduire les configurations écrites par une version antérieure (voir le shim de
+ * `scoringConfigSchema`). Le faire tourner à l'écriture seulement ne suffit pas : les lignes déjà
+ * en base, elles, ne repassent jamais par une écriture. Poser la traduction ici plutôt que dans
+ * chaque service la rend impossible à oublier — le JSON qui sort de la base a toujours la forme
+ * courante, pour le moteur comme pour les écrans.
+ */
+const scoringConfigJson = customType<{ data: ScoringConfig; driverData: string }>({
+  dataType: () => 'text',
+  toDriver: (config) => JSON.stringify(config),
+  fromDriver: (brut) => scoringConfigSchema.parse(JSON.parse(brut)),
+});
 
 // ---------------------------------------------------------------------------
 // Référentiel
@@ -90,7 +107,7 @@ export const typeSerie = sqliteTable('type_serie', {
   nbCoups: integer('nb_coups').notNull(),
   /** NULL = tous les coups comptent ; sinon on retient les N meilleurs (cas TAR). */
   nbCoupsRetenus: integer('nb_coups_retenus'),
-  scoringConfig: text('scoring_config', { mode: 'json' }).$type<ScoringConfig>().notNull(),
+  scoringConfig: scoringConfigJson('scoring_config').notNull(),
 });
 
 export const discipline = sqliteTable('discipline', {
@@ -276,6 +293,12 @@ export const coup = sqliteTable(
     ordre: integer('ordre').notNull(),
     /** Valeur brute saisie : anneau, décimale, touché/manqué… NULL = emplacement vide. */
     valeur: real('valeur'),
+    /**
+     * Mouche saisie avec la valeur, quand la cible ne permet pas de la coder (§5.2).
+     * Sur une cible à anneaux entiers, un 10 mouche et un 10 ordinaire s'écrivent tous deux « 10 » :
+     * aucun seuil ne retrouve l'information, elle est donc saisie et stockée avec le coup.
+     */
+    mouche: integer('mouche', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [unique('coup_serie_ordre_unique').on(t.serieId, t.ordre)],
 );

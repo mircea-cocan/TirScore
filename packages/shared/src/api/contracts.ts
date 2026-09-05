@@ -259,17 +259,27 @@ export type EngagementModification = z.infer<typeof engagementModificationSchema
 // Saisie d'une série — le geste central du smartphone (§6.1, §6.2)
 // ---------------------------------------------------------------------------
 
-export const soumissionSerieSchema = z.object({
-  /** Valeurs brutes dans l'ordre de tir ; `null` = emplacement laissé vide. */
-  valeurs: z.array(z.number().nullable()).min(1).max(500),
-  /** Requis pour la famille `hit_factor`, interdit ailleurs. */
-  temps: z.number().positive().nullable().default(null),
-  /**
-   * Jeton de concurrence optimiste (§6.3). Absent ⇒ pas de contrôle de version :
-   * utile pour un premier envoi, à fournir pour toute correction.
-   */
-  version: z.number().int().nonnegative().optional(),
-});
+export const soumissionSerieSchema = z
+  .object({
+    /** Valeurs brutes dans l'ordre de tir ; `null` = emplacement laissé vide. */
+    valeurs: z.array(z.number().nullable()).min(1).max(500),
+    /**
+     * Mouches, alignées sur `valeurs`. Optionnel à dessein : une soumission restée en file d'attente
+     * hors ligne avant l'arrivée de la mouche reste valide, et vaut alors « aucune mouche ».
+     */
+    mouches: z.array(z.boolean()).max(500).optional(),
+    /** Requis pour la famille `hit_factor`, interdit ailleurs. */
+    temps: z.number().positive().nullable().default(null),
+    /**
+     * Jeton de concurrence optimiste (§6.3). Absent ⇒ pas de contrôle de version :
+     * utile pour un premier envoi, à fournir pour toute correction.
+     */
+    version: z.number().int().nonnegative().optional(),
+  })
+  .refine((s) => s.mouches === undefined || s.mouches.length === s.valeurs.length, {
+    message: 'Les mouches doivent être alignées sur les valeurs, une par coup',
+    path: ['mouches'],
+  });
 export type SoumissionSerie = z.infer<typeof soumissionSerieSchema>;
 
 export const serieParamsSchema = z.object({

@@ -10,17 +10,20 @@ export function Page({
   titre,
   description,
   action,
+  classe,
   children,
 }: {
   titre?: string;
   description?: string;
   action?: ReactNode;
+  /** Habillage propre à un écran : la saisie s'en sert pour passer ses commandes en plein soleil. */
+  classe?: string;
   children: ReactNode;
 }) {
   const enTete = titre !== undefined || description !== undefined || action !== undefined;
 
   return (
-    <section className="page">
+    <section className={classe ? `page ${classe}` : 'page'}>
       {enTete && (
         <header className="entete-page">
           <div className="titre-page">

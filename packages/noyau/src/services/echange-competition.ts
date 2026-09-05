@@ -3,11 +3,9 @@ import { VERSION_DOCUMENT, bilanVide } from '@tirscore/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/types.js';
 import {
-  club,
   competition,
   coup,
   discipline,
-  disciplineTypeSerie,
   engagement,
   match,
   matchDiscipline,
@@ -15,14 +13,15 @@ import {
   serie,
   stand,
   tireur,
-  typeSerie,
 } from '../db/schema.js';
 import { creerEngagement, soumettreSerie } from './engagements.js';
 import { introuvable } from './erreurs.js';
 import {
   classer,
-  disciplineDocumentDe,
   exigerClesUniques,
+  exporterDisciplines,
+  exporterStands,
+  exporterTireurs,
   importerDisciplines,
   importerStands,
   importerTireurs,
@@ -59,56 +58,50 @@ export function exporterCompetition(db: Db, competitionId: number): DocumentComp
     ? db.select().from(engagement).where(inArray(engagement.matchId, matchIds)).all()
     : [];
 
-  // Le référentiel embarqué se limite à ce que la compétition utilise : inutile d'emporter tout
-  // le catalogue du club dans l'archive d'une saison.
-  const disciplineIds = [
-    ...new Set([
-      ...(matchIds.length
-        ? db
-            .select({ id: matchDiscipline.disciplineId })
-            .from(matchDiscipline)
-            .where(inArray(matchDiscipline.matchId, matchIds))
-            .all()
-            .map((d) => d.id)
-        : []),
-      ...engagements.map((e) => e.disciplineId),
-    ]),
-  ];
-  const standIds = [...new Set(matchs.map((m) => m.standId))];
-  const tireurIds = [...new Set(engagements.map((e) => e.tireurId))];
+  /*
+   * Le référentiel embarqué est le **catalogue entier du club**, et non le seul sous-ensemble que
+   * la compétition emploie.
+   *
+   * C'est ce document qui alimente l'appareil autonome (§4.5.b de sa conception). Amputé, il en
+   * ferait une instance au rabais : on n'y pourrait créer que des matchs sur les disciplines déjà
+   * employées, ni engager un licencié qui n'a encore tiré nulle part. L'appareil doit être de plein
+   * exercice, donc partir avec tout le catalogue.
+   *
+   * Contrepartie assumée : une archive d'interclub transmise à un club voisin emporte aussi la
+   * liste complète des licenciés. Le geste est explicite et l'import n'efface rien.
+   */
+  const { typesSerie: types, disciplines } = exporterDisciplines(db);
+  const { stands } = exporterStands(db);
+  const { clubs, tireurs } = exporterTireurs(db);
 
-  const disciplines = disciplineIds.length
-    ? db.select().from(discipline).where(inArray(discipline.id, disciplineIds)).all()
-    : [];
-  const enchainements = disciplineIds.length
-    ? db
-        .select()
-        .from(disciplineTypeSerie)
-        .where(inArray(disciplineTypeSerie.disciplineId, disciplineIds))
-        .orderBy(asc(disciplineTypeSerie.ordre))
-        .all()
-    : [];
+  /*
+   * Les collections ci-dessus sont déjà des documents : elles ne portent aucun identifiant, par
+   * principe (§ « référencer par nom, jamais par identifiant »). Écrire les matchs et leurs
+   * engagements par clé métier réclame donc ces tables de correspondance, lues à part.
+   */
+  const nomStand = new Map(
+    db
+      .select({ id: stand.id, nom: stand.nom })
+      .from(stand)
+      .all()
+      .map((s) => [s.id, s.nom]),
+  );
+  const nomDiscipline = new Map(
+    db
+      .select({ id: discipline.id, nom: discipline.nom })
+      .from(discipline)
+      .all()
+      .map((d) => [d.id, d.nom]),
+  );
+  const licence = new Map(
+    db
+      .select({ id: tireur.id, licence: tireur.licence })
+      .from(tireur)
+      .all()
+      .map((t) => [t.id, t.licence]),
+  );
 
-  const typeIds = [...new Set(enchainements.map((e) => e.typeSerieId))];
-  const types = typeIds.length
-    ? db.select().from(typeSerie).where(inArray(typeSerie.id, typeIds)).all()
-    : [];
-  const nomType = new Map(types.map((t) => [t.id, t.nom]));
-
-  const stands = standIds.length
-    ? db.select().from(stand).where(inArray(stand.id, standIds)).all()
-    : [];
-  const nomStand = new Map(stands.map((s) => [s.id, s.nom]));
-
-  const tireurs = tireurIds.length
-    ? db.select().from(tireur).where(inArray(tireur.id, tireurIds)).all()
-    : [];
-  const clubIds = [...new Set(tireurs.map((t) => t.clubId))];
-  const clubs = clubIds.length ? db.select().from(club).where(inArray(club.id, clubIds)).all() : [];
-  const nomClub = new Map(clubs.map((c) => [c.id, c.nom]));
-  const licence = new Map(tireurs.map((t) => [t.id, t.licence]));
-
-  const nomDiscipline = new Map(disciplines.map((d) => [d.id, d.nom]));
+  // Les postes, eux, ne sont pas du référentiel : ils voyagent par leur nombre dans le stand.
   const numeroPoste = new Map(
     (engagements.length
       ? db
@@ -130,35 +123,12 @@ export function exporterCompetition(db: Db, competitionId: number): DocumentComp
       annee: ligne.annee,
       classementConfig: ligne.classementConfig,
     },
-    typesSerie: types.map((t) => ({
-      nom: t.nom,
-      familleScore: t.familleScore,
-      cible: t.cible,
-      nbCoups: t.nbCoups,
-      nbCoupsRetenus: t.nbCoupsRetenus,
-      scoringConfig: t.scoringConfig,
-    })),
-    disciplines: disciplines.map((d) =>
-      disciplineDocumentDe(
-        d.nom,
-        enchainements.filter((e) => e.disciplineId === d.id).sort((a, b) => a.ordre - b.ordre),
-        (id) => nomType.get(id) ?? '',
-      ),
-    ),
-    stands: stands.map((s) => ({
-      nom: s.nom,
-      distance: s.distance,
-      nbPostes: db.select({ id: poste.id }).from(poste).where(eq(poste.standId, s.id)).all().length,
-    })),
-    clubs: clubs.map((c) => ({ nom: c.nom, affiliation: c.affiliation })),
-    tireurs: tireurs.map((t) => ({
-      licence: t.licence,
-      nom: t.nom,
-      prenom: t.prenom,
-      sexe: t.sexe,
-      anneeNaissance: t.anneeNaissance,
-      club: nomClub.get(t.clubId) ?? '',
-    })),
+    // Reprises telles quelles : les exports de configuration les rendent déjà au format document.
+    typesSerie: types,
+    disciplines,
+    stands,
+    clubs,
+    tireurs,
     matchs: matchs.map((m) => ({
       stand: nomStand.get(m.standId) ?? '',
       moment: m.moment,
@@ -191,17 +161,21 @@ function seriesDeLEngagement(db: Db, engagementId: number) {
       .where(eq(serie.engagementId, engagementId))
       .orderBy(asc(serie.ordre))
       .all()
-      .map((s) => ({
-        ordre: s.ordre,
-        temps: s.temps,
-        valeurs: db
-          .select({ valeur: coup.valeur })
+      .map((s) => {
+        const coups = db
+          .select({ valeur: coup.valeur, mouche: coup.mouche })
           .from(coup)
           .where(eq(coup.serieId, s.id))
           .orderBy(asc(coup.ordre))
-          .all()
-          .map((c) => c.valeur),
-      }))
+          .all();
+        return {
+          ordre: s.ordre,
+          temps: s.temps,
+          valeurs: coups.map((c) => c.valeur),
+          // Omises quand il n'y en a aucune : inutile d'alourdir les disciplines sans mouche.
+          ...(coups.some((c) => c.mouche) ? { mouches: coups.map((c) => c.mouche) } : {}),
+        };
+      })
       // Une série jamais entamée n'apporte rien : la structure se régénère à l'import.
       .filter((s) => s.valeurs.some((v) => v !== null) || s.temps !== null)
   );
@@ -271,6 +245,9 @@ export function importerCompetition(
     tireurs: referentiel.tireurs.tireurs,
     matchs: bilanVide(),
     engagements: bilanVide(),
+    // Remontés de l'import de stands : sans cela l'aperçu tairait une suppression en cascade.
+    postesSupprimes: referentiel.stands.postesSupprimes,
+    engagementsSupprimes: referentiel.stands.engagementsSupprimes,
     coupsEcrits: 0,
     anomalies: [],
   };
@@ -461,6 +438,7 @@ function ecrireEngagement(
       // Même voie que la saisie : validation, idempotence et recalcul des totaux compris.
       soumettreSerie(db, engagementId, serieDoc.ordre, {
         valeurs: serieDoc.valeurs,
+        mouches: serieDoc.mouches,
         temps: serieDoc.temps,
       });
       rapport.coupsEcrits += serieDoc.valeurs.filter((v) => v !== null).length;

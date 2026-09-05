@@ -10,7 +10,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, type Competition } from '../api/client.js';
 import { BoutonSuppression } from '../composants/BoutonSuppression.js';
-import { ImportExport, ResumeBilan } from '../composants/ImportExport.js';
+import { AvertissementPostes, ImportExport, ResumeBilan } from '../composants/ImportExport.js';
 import {
   BarreActions,
   ChampNombre,
@@ -187,6 +187,7 @@ function ResumeCompetition({ rapport }: { rapport: RapportImportCompetition }) {
           <strong>{rapport.coupsEcrits}</strong> écrits
         </span>
       </p>
+      <AvertissementPostes rapport={rapport} />
       {rapport.anomalies.length > 0 && (
         <div className="avertissement">
           <strong>{rapport.anomalies.length} élément(s) non repris :</strong>

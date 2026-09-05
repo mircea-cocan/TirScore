@@ -25,6 +25,8 @@ interface LigneTableau {
   tireur: { nom: string };
   rang: number | null;
   total: number;
+  nbDix: number;
+  nbMouches: number;
   nbSeriesCompletes: number;
   nbSeries: number;
   series: Array<{ ordre: number; total: number; complete: boolean; entame: boolean }>;
@@ -245,6 +247,35 @@ describe('classement live du match actif', () => {
     ).json() as { lignes: LigneTableau[] };
 
     expect(lignes.find((l) => l.tireur.nom === 'Ardent')!.total).toBe(573);
+  });
+
+  /**
+   * Le tableau de bord a son propre chargeur de coups — deux requêtes pour tout le match, l'écran
+   * étant rafraîchi en continu. Il avait été oublié lors de l'ajout de la mouche : la colonne
+   * n'était pas lue, et le compteur restait à zéro alors que le départage, lui, comptait juste.
+   */
+  it('compte les mouches saisies, sans les confondre avec les 10', async () => {
+    // Engagement 3 : celui d'Ardent sur le match actif de ce stand — le seul que l'écran affiche.
+    const soumission = await app.inject({
+      method: 'PUT',
+      url: '/api/engagements/3/series/1/coups',
+      payload: {
+        valeurs: [10, 10, 10, 10, 9, 9, 9, 9, 9, 9],
+        mouches: [true, false, true, false, false, false, false, false, false, false],
+        temps: null,
+      },
+    });
+    expect(soumission.statusCode).toBe(200);
+
+    const { lignes } = (
+      await app.inject({ method: 'GET', url: '/api/stands/1/tableau-de-bord' })
+    ).json() as { lignes: LigneTableau[] };
+
+    const ardent = lignes.find((l) => l.tireur.nom === 'Ardent')!;
+    expect(ardent.nbMouches).toBe(2);
+    // L'assertion qui compte vraiment : deux compteurs distincts. Les voir égaux serait le symptôme
+    // du seuil de mouche posé à 10 sur une cible entière, où chaque 10 passait pour une mouche.
+    expect(ardent.nbDix).toBeGreaterThan(ardent.nbMouches);
   });
 
   it('renvoie un stand sans match avec une liste vide', async () => {

@@ -6,6 +6,7 @@ import {
   pointsMaximum,
   type Bareme,
   type FamilleScore,
+  type RegleMouche,
   type ScoringConfig,
   type TypeSerie,
   type ValeursAutorisees,
@@ -32,7 +33,7 @@ const LIBELLE_FAMILLE: Record<FamilleScore, string> = {
 
 /** Modèles prêts à l'emploi, pour ne pas repartir d'une configuration vide. */
 const MODELES: Array<{ cle: string; libelle: string; config: ScoringConfig }> = [
-  { cle: 'anneaux', libelle: 'Anneaux 0–10', config: precisionAnneaux({ seuilMouche: 10 }) },
+  { cle: 'anneaux', libelle: 'Anneaux 0–10', config: precisionAnneaux() },
   { cle: 'decimale', libelle: 'Anneaux décimaux 0–10.9', config: precisionDecimale() },
   { cle: 'touche', libelle: 'Touché = 1 point', config: comptageTouche(1) },
   { cle: 'gong', libelle: 'Touché = 20 points', config: comptageTouche(20) },
@@ -49,21 +50,25 @@ export function TypesSerie() {
 
   if (chargement && !donnees) return <Chargement />;
 
+  // Le type en cours de modification, s'il y en a un : c'est sa ligne que le formulaire remplace.
+  // La création n'a aucune ligne à prendre et reste en tête.
+  const enEdition = edite !== null && edite !== 'nouveau' ? edite : null;
+
   return (
     <Page
       titre="Types de série"
       description="Élément de catalogue réutilisable : cible, nombre de coups, valeurs autorisées et barème."
       action={
-        <button type="button" onClick={() => setEdite('nouveau')}>
+        <button type="button" className="principal" onClick={() => setEdite('nouveau')}>
           Nouveau type de série
         </button>
       }
     >
       <MessageErreur message={erreur} />
 
-      {edite && (
+      {edite === 'nouveau' && (
         <FormulaireTypeSerie
-          typeSerie={edite === 'nouveau' ? null : edite}
+          typeSerie={null}
           onTermine={() => {
             setEdite(null);
             recharger();
@@ -87,35 +92,52 @@ export function TypesSerie() {
               </tr>
             </thead>
             <tbody>
-              {donnees?.map((type) => (
-                <tr key={type.id}>
-                  <td>
-                    {type.nom}
-                    {type.cible && <span className="secondaire"> · {type.cible}</span>}
-                  </td>
-                  <td>{LIBELLE_FAMILLE[type.familleScore]}</td>
-                  <td>
-                    {type.nbCoups}
-                    {type.nbCoupsRetenus !== null && (
-                      <span className="secondaire"> dont {type.nbCoupsRetenus} retenus</span>
-                    )}
-                  </td>
-                  <td>
-                    {pointsMaximum(type.scoringConfig, type.nbCoupsRetenus ?? type.nbCoups)} pts
-                  </td>
-                  <td className="colonne-actions">
-                    <button type="button" onClick={() => setEdite(type)}>
-                      Modifier
-                    </button>
-                    <BoutonSuppression
-                      libelle={`le type de série « ${type.nom} »`}
-                      chargerImpact={() => api.typesSerie.impact(type.id)}
-                      supprimer={() => api.typesSerie.supprimer(type.id)}
-                      onSupprime={recharger}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {donnees?.map((type) =>
+                // Le formulaire remplace la ligne qu'il modifie, sur toute la largeur du tableau :
+                // ce qui la précède ne bouge pas, et les champs s'ouvrent sous les yeux.
+                enEdition?.id === type.id ? (
+                  <tr key={type.id} className="ligne-edition">
+                    <td colSpan={5}>
+                      <FormulaireTypeSerie
+                        typeSerie={type}
+                        onTermine={() => {
+                          setEdite(null);
+                          recharger();
+                        }}
+                        onAnnule={() => setEdite(null)}
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={type.id}>
+                    <td>
+                      {type.nom}
+                      {type.cible && <span className="secondaire"> · {type.cible}</span>}
+                    </td>
+                    <td>{LIBELLE_FAMILLE[type.familleScore]}</td>
+                    <td>
+                      {type.nbCoups}
+                      {type.nbCoupsRetenus !== null && (
+                        <span className="secondaire"> dont {type.nbCoupsRetenus} retenus</span>
+                      )}
+                    </td>
+                    <td>
+                      {pointsMaximum(type.scoringConfig, type.nbCoupsRetenus ?? type.nbCoups)} pts
+                    </td>
+                    <td className="colonne-actions">
+                      <button type="button" onClick={() => setEdite(type)}>
+                        Modifier
+                      </button>
+                      <BoutonSuppression
+                        libelle={`le type de série « ${type.nom} »`}
+                        chargerImpact={() => api.typesSerie.impact(type.id)}
+                        supprimer={() => api.typesSerie.supprimer(type.id)}
+                        onSupprime={recharger}
+                      />
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         </Carte>
@@ -141,7 +163,7 @@ function FormulaireTypeSerie({
     typeSerie?.nbCoupsRetenus ?? null,
   );
   const [config, setConfig] = useState<ScoringConfig>(
-    typeSerie?.scoringConfig ?? precisionAnneaux({ seuilMouche: 10 }),
+    typeSerie?.scoringConfig ?? precisionAnneaux(),
   );
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -233,22 +255,18 @@ function FormulaireTypeSerie({
           onChange={(bareme) => setConfig({ ...config, bareme })}
         />
 
-        <div className="grille-champs">
-          <ChampNombre
-            libelle="Seuil de mouche"
-            valeur={config.seuilMouche}
-            onChange={(seuilMouche) => setConfig({ ...config, seuilMouche })}
-            pas={0.1}
-            aide="Valeur à partir de laquelle le coup est une mouche. Vide si la cible n’en a pas."
-          />
-          <ChampNombre
-            libelle="Seuil du « 10 »"
-            valeur={config.seuilDix}
-            onChange={(seuilDix) => setConfig({ ...config, seuilDix })}
-            pas={0.1}
-            aide="Sert au départage. Vide si la notion ne s’applique pas."
-          />
-        </div>
+        <EditeurMouche
+          mouche={config.mouche}
+          onChange={(mouche) => setConfig({ ...config, mouche })}
+        />
+
+        <ChampNombre
+          libelle="Seuil du « 10 »"
+          valeur={config.seuilDix}
+          onChange={(seuilDix) => setConfig({ ...config, seuilDix })}
+          pas={0.1}
+          aide="Sert au départage. Vide si la notion ne s’applique pas."
+        />
 
         {famille === 'hit_factor' && (
           <p className="secondaire">
@@ -331,6 +349,61 @@ function EditeurValeurs({
             })
           }
           aide="Séparées par des virgules, ex. 0, 2, 3, 5"
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Règle de mouche. Le choix décisif est le second : sur une cible à anneaux entiers, aucun seuil ne
+ * peut retrouver la mouche — un 10 mouche et un 10 ordinaire s'écrivent tous deux « 10 ».
+ */
+function EditeurMouche({
+  mouche,
+  onChange,
+}: {
+  mouche: RegleMouche;
+  onChange: (mouche: RegleMouche) => void;
+}) {
+  return (
+    <>
+      <ChampSelection
+        libelle="Mouche / centre"
+        valeur={mouche.type}
+        options={[
+          { valeur: 'aucune', libelle: 'La cible n’en a pas' },
+          { valeur: 'deduite', libelle: 'Déduite de la valeur (cible décimale)' },
+          { valeur: 'saisie', libelle: 'Saisie avec le coup (anneaux entiers)' },
+        ]}
+        onChange={(type) =>
+          onChange(
+            type === 'aucune'
+              ? { type: 'aucune' }
+              : type === 'deduite'
+                ? { type: 'deduite', seuil: 10.9 }
+                : { type: 'saisie', valeurMinimale: 10 },
+          )
+        }
+      />
+
+      {mouche.type === 'deduite' && (
+        <ChampNombre
+          libelle="Seuil de mouche"
+          valeur={mouche.seuil}
+          onChange={(seuil) => onChange({ ...mouche, seuil: seuil ?? 0 })}
+          pas={0.1}
+          aide="Valeur à partir de laquelle le coup est une mouche, ex. 10.9 en finale ISSF"
+        />
+      )}
+
+      {mouche.type === 'saisie' && (
+        <ChampNombre
+          libelle="Valeur minimale"
+          valeur={mouche.valeurMinimale}
+          onChange={(valeurMinimale) => onChange({ ...mouche, valeurMinimale })}
+          pas={0.1}
+          aide="Valeur en dessous de laquelle la mouche est refusée à la saisie. Vide = aucune limite."
         />
       )}
     </>

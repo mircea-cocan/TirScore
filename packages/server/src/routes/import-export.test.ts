@@ -134,6 +134,8 @@ describe('import des disciplines', () => {
           cible: 'C50',
           nbCoups: 5,
           nbCoupsRetenus: null,
+          // Volontairement dans l'ancienne forme, avec `seuilMouche` : ce document est aussi la
+          // preuve qu'un fichier exporté avant la règle de mouche reste importable.
           scoringConfig: {
             valeurs: { type: 'intervalle', min: 0, max: 10, pas: 1 },
             bareme: { type: 'identite' },

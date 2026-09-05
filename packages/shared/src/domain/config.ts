@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Contrats Zod des colonnes `*_config` stockées en JSON (§4.2 du document technique).
  *
- * Toute la variabilité métier (valeurs saisissables, barème saisie → points, seuil de mouche,
+ * Toute la variabilité métier (valeurs saisissables, barème saisie → points, règle de mouche,
  * règles de classement) vit dans ces objets : ajouter une variante de discipline consiste à
  * créer un type de série, pas à toucher au code.
  */
@@ -76,14 +76,42 @@ export type Bareme = z.infer<typeof baremeSchema>;
 // scoring_config — paramétrage d'un type de série
 // ---------------------------------------------------------------------------
 
-export const scoringConfigSchema = z.object({
+/**
+ * Règle de mouche / centre d'un type de série.
+ *
+ * Deux cas irréductibles l'un à l'autre. Sur une cible décimale, la valeur **code** déjà le centre
+ * (10.9 ISSF) : la mouche se déduit. Sur une cible à anneaux entiers (C50, C10), un 10 mouche et un
+ * 10 ordinaire s'écrivent tous deux « 10 » : la mouche est une **information complémentaire portée
+ * par le coup**, pas un anneau supplémentaire — aucun seuil ne peut la retrouver.
+ */
+export const moucheAucuneSchema = z.object({ type: z.literal('aucune') });
+
+export const moucheDeduiteSchema = z.object({
+  type: z.literal('deduite'),
+  /** Valeur brute à partir de laquelle le coup est une mouche. */
+  seuil: z.number(),
+});
+
+export const moucheSaisieSchema = z.object({
+  type: z.literal('saisie'),
+  /** Valeur minimale d'un coup pouvant porter la mouche ; `null` ⇒ n'importe laquelle. */
+  valeurMinimale: z.number().nullable().default(null),
+});
+
+export const moucheSchema = z.discriminatedUnion('type', [
+  moucheAucuneSchema,
+  moucheDeduiteSchema,
+  moucheSaisieSchema,
+]);
+export type RegleMouche = z.infer<typeof moucheSchema>;
+
+export const MOUCHE_AUCUNE: RegleMouche = { type: 'aucune' };
+
+const scoringConfigObjet = z.object({
   valeurs: valeursAutoriseesSchema,
   bareme: baremeSchema,
-  /**
-   * Valeur brute à partir de laquelle le coup est une mouche / un centre (anneau intérieur).
-   * `null` quand la cible n'en a pas. La mouche est déduite du coup, jamais saisie.
-   */
-  seuilMouche: z.number().nullable().default(null),
+  /** Comment se détermine la mouche / le centre : pas du tout, par seuil, ou à la saisie. */
+  mouche: moucheSchema.default(MOUCHE_AUCUNE),
   /**
    * Valeur brute à partir de laquelle le coup compte comme un « 10 » pour le départage.
    * `null` ⇒ notion non applicable (comptage, hit factor).
@@ -92,6 +120,28 @@ export const scoringConfigSchema = z.object({
   /** Le temps de la série est requis (famille `hit_factor`). */
   tempsRequis: z.boolean().default(false),
 });
+
+/**
+ * Traduction des `scoring_config` écrits avant la règle de mouche : ils portent un `seuilMouche`.
+ *
+ * Le comportement est **reconduit à l'identique**, sans deviner l'intention : un seuil devient un
+ * seuil. Repasser un type de série sur cible entière en mouche saisie est une décision d'écran
+ * d'administration, pas une inférence de schéma.
+ */
+function migrerSeuilMouche(brut: unknown): unknown {
+  if (typeof brut !== 'object' || brut === null) return brut;
+  const objet = brut as Record<string, unknown>;
+  if ('mouche' in objet || !('seuilMouche' in objet)) return brut;
+
+  const { seuilMouche, ...reste } = objet;
+  return {
+    ...reste,
+    mouche:
+      typeof seuilMouche === 'number' ? { type: 'deduite', seuil: seuilMouche } : MOUCHE_AUCUNE,
+  };
+}
+
+export const scoringConfigSchema = z.preprocess(migrerSeuilMouche, scoringConfigObjet);
 export type ScoringConfig = z.infer<typeof scoringConfigSchema>;
 
 // ---------------------------------------------------------------------------

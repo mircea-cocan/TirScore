@@ -37,10 +37,63 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * Une seule grille porte les deux formes de navigation.
+ *
+ * Au plus étroit, la première colonne se réduit à la largeur du ☰, qui retrouve ainsi sa place sur
+ * la ligne de l'en-tête, et le contenu passe dessous sur toute la largeur. Au-delà du seuil, cette
+ * même colonne s'élargit et court sur les deux rangées : elle devient la barre latérale. La
+ * navigation reste au même endroit du document dans les deux cas — c'est la grille qui la déplace.
+ */
 .application {
   max-width: 900px;
   margin: 0 auto;
   padding: max(12px, env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'nav entete'
+    'contenu contenu';
+  /* La rangée de l'en-tête se règle sur son contenu ; le reste revient au contenu. */
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  column-gap: 12px;
+}
+
+.menu {
+  grid-area: nav;
+}
+
+.entete {
+  grid-area: entete;
+}
+
+.contenu {
+  grid-area: contenu;
+}
+
+/*
+ * Au-delà de ce seuil, la navigation cesse d'être un tiroir et devient une colonne permanente : les
+ * dix écrans sont alors à un clic, sans rien ouvrir.
+ *
+ * Le seuil est celui où la colonne ne coûte plus rien. Le conteneur s'élargit de 900 à 1200px, mais
+ * la barre et sa gouttière en reprennent 216 : le contenu ne retrouve sa largeur d'avant (876px)
+ * qu'à partir de `876 + 216 + 24 = 1116px`, d'où 1120. En deçà, la barre serait payée par les
+ * tableaux d'administration — qui sont la raison d'être des grands écrans ici. Au-delà, le contenu
+ * ne fait que gagner : 960px à 1200.
+ *
+ * Ce seuil n'a rien à voir avec celui de 640px du clavier de saisie : l'un tient à la place d'une
+ * colonne, l'autre au comptage des coups par cinq. Deux raisons, deux nombres.
+ */
+@media (min-width: 1120px) {
+  .application {
+    max-width: 1200px;
+    grid-template-columns: 200px 1fr;
+    grid-template-areas:
+      'nav entete'
+      'nav contenu';
+    column-gap: 16px;
+  }
 }
 
 .entete {
@@ -73,6 +126,10 @@ body {
   border-radius: 999px;
   border: 1px solid var(--trait);
   color: var(--texte-secondaire);
+  /* La pastille ne se coupe pas en deux lignes et ne se comprime pas : c'est elle qui dit dans
+     quelle base on écrit, elle doit se lire d'un regard. */
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .etat.ok {
@@ -101,10 +158,12 @@ body {
   border-top: 3px solid var(--ambre);
 }
 
-/* Menu des parties.
-   Il remplace la barre d'onglets, qui occupait une ligne en permanence pour un choix qu'on fait
-   trois fois dans une journée de match. Sur le téléphone du pas de tir, cette ligne vaut mieux
-   ailleurs. */
+/*
+ * Navigation — un seul arbre, deux formes.
+ *
+ * En dessous du seuil : un tiroir que le ☰ ouvre par-dessus la page, sans la pousser. Au-dessus :
+ * une colonne permanente, et le ☰ n'a plus lieu d'être. Le balisage est le même dans les deux cas.
+ */
 .menu {
   position: relative;
 }
@@ -124,36 +183,101 @@ body {
   color: var(--texte);
 }
 
-.menu-principal {
+/* Fermée : retirée du flux *et* de l'arbre d'accessibilité — `visibility` la laisserait tabulable. */
+.navigation {
+  display: none;
+}
+
+.navigation.ouverte {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   /* Au-dessus du contenu : le panneau recouvre la page, il ne la pousse pas. */
   z-index: 20;
-  min-width: 210px;
+  min-width: 230px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px;
+  gap: 10px;
+  padding: 8px;
   border: 1px solid var(--trait);
   border-radius: var(--rayon);
   background: var(--fond-carte);
   box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
 }
 
+.section-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/*
+ * Intitulé de partie : un repère, pas une cible. Ses entrées mènent déjà où il mènerait.
+ *
+ * Il se distingue de ses entrées par deux signaux qui vont dans le même sens — le contraste dit
+ * lequel est le titre, le retrait dit ce qui dépend de lui. Un seul des deux ne suffisait pas : à
+ * couleur et retrait identiques, la liste se lisait comme dix entrées de même rang que deux
+ * étiquettes grises venaient couper.
+ *
+ * Taille, capitales et interlettrage restent inchangés : ce sont eux qui continuent de séparer un
+ * intitulé du lien « Saisie », désormais de même couleur que lui.
+ */
+.partie {
+  padding: 0 12px;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--texte);
+}
+
 .entree-menu {
   min-height: 44px;
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  /* Le retrait passe par le `padding` et non la `marge` : la pastille de l'entrée active garde
+     ainsi toute la largeur de la colonne, et c'est le texte seul qui rentre. */
+  padding: 0 12px 0 24px;
   border-radius: var(--rayon);
   color: var(--texte-secondaire);
   text-decoration: none;
 }
 
+/*
+ * Une partie sans écran à elle — la saisie — pèse le poids d'une partie, pas d'une sous-entrée :
+ * elle ne dépend d'aucun intitulé, donc elle ne se décale pas. Sélecteur à deux classes pour que
+ * l'annulation du retrait ne dépende pas de l'ordre des règles.
+ */
+.entree-menu.partie-seule {
+  padding-left: 12px;
+  color: var(--texte);
+  font-weight: 600;
+}
+
 .entree-menu.actif {
   background: var(--fond-actif);
   color: var(--texte);
+}
+
+@media (min-width: 1120px) {
+  .bouton-menu {
+    display: none;
+  }
+
+  /* Permanente, et suivant la page quand elle défile : la navigation reste sous le pouce. */
+  .navigation,
+  .navigation.ouverte {
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
 }
 
 /* Contexte actif : visible partout, modifiable seulement en Configuration. */
@@ -162,6 +286,9 @@ body {
   flex-direction: column;
   gap: 1px;
   margin-left: auto;
+  /* Le nom cède avant tout le reste : sans cela un intitulé long pousserait la pastille d'état
+     hors de l'en-tête, or c'est elle qui dit dans quelle base on écrit. */
+  min-width: 0;
   padding: 5px 12px;
   border: 1px solid var(--trait);
   border-radius: var(--rayon);
@@ -179,34 +306,26 @@ body {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--texte-secondaire);
+  white-space: nowrap;
 }
 
 .contexte-actif .valeur {
   font-weight: 600;
   font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Sous-navigation d'une partie : second niveau, discret. */
-.sous-onglets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  border-bottom: 1px solid var(--trait);
-  margin-bottom: 16px;
-}
-
-.sous-onglet {
-  padding: 6px 2px 8px;
-  color: var(--texte-secondaire);
-  font-size: 0.92rem;
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.sous-onglet.actif {
-  color: var(--texte);
-  border-bottom-color: var(--accent);
+/*
+ * Au plus étroit, « Compétition active · » coûtait une ligne entière pour une information que le
+ * nom juste en dessous répète. La portée, elle, reste : « tout le club » ou « cet appareil » est
+ * l'un des trois signaux qui distinguent le mode autonome du serveur du club.
+ */
+@media (max-width: 639px) {
+  .contexte-actif .libelle-long {
+    display: none;
+  }
 }
 
 /* Sélecteur de stand : sert aussi de vue d'ensemble du tableau de bord. */
@@ -1047,6 +1166,55 @@ ol.aide {
   font-weight: 600;
 }
 
+/* « Prénom Nom » tient sur une ligne, quitte à se tronquer : dans une case de 160px, un nom composé
+   passerait à la ligne et ferait grandir toute la rangée. Le `max-width` n'est pas décoratif —
+   `align-items: flex-start` dimensionne chaque ligne sur son contenu, et sans borne l'ellipse ne se
+   déclencherait jamais. */
+.plan .poste .nom {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Le poste dont le panneau est ouvert : aplat bleu, comme partout où l'application marque une
+ * sélection. Le poste garde sa taille — c'est le fond qui le désigne, pas sa largeur : le voir
+ * s'étirer sur toute la rangée déplaçait ses voisins et se lisait mal.
+ *
+ * Les trois lignes du poste reprennent la couleur du texte sombre : le numéro et le « libre » d'un
+ * poste vacant sont en gris secondaire, illisible sur du bleu.
+ */
+.poste--ouvert {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121c;
+}
+
+.poste--ouvert .numero,
+.poste--ouvert .nom,
+.poste--ouvert .secondaire {
+  color: inherit;
+}
+
+/*
+ * Le panneau d'affectation prend la rangée suivante, sur toute la largeur : le formulaire se déplie
+ * sous le poste cliqué, au lieu d'attendre en bas d'une grille qui fait plusieurs écrans de haut sur
+ * un stand de trente postes.
+ *
+ * La fin de la rangée du poste reste vide : le placement automatique ne fait pas tenir un élément
+ * pleine largeur dans les colonnes restantes. `dense` le comblerait en réordonnant les postes — leur
+ * numéro est leur position sur le pas de tir, il ne se réarrange pas.
+ */
+.plan > .panneau-poste {
+  grid-column: 1 / -1;
+}
+
+/* La gouttière de la grille espace déjà le panneau : sa carte n'a pas à y ajouter la sienne. */
+.panneau-poste .carte {
+  margin: 0;
+}
+
 /* Sur la fiche d'un stand, les postes ne sont que des numéros : simple pastille. */
 .postes {
   display: flex;
@@ -1074,6 +1242,197 @@ ol.aide {
 }
 
 /* Saisie */
+
+/*
+ * Contours de plein soleil (§2).
+ *
+ * Au pas de tir, l'écran se lit à bout de bras en plein jour. Le reflet relève les noirs, et un
+ * contour de `--trait` — 1,6:1 sur le fond — s'y efface tout à fait : il ne reste qu'un aplat sombre
+ * où l'on devine mal les touches. C'est le seul écran dans ce cas : les écrans d'administration se
+ * lisent à l'ombre et gardent la palette d'origine.
+ *
+ * Redéfinir la variable pour cette sous-arborescence plutôt que reprendre une à une les règles des
+ * commandes : tout ce qui borde suit, y compris ce qui se dérive par `color-mix`.
+ *
+ * Blanc, et non un gris relevé : c'est le maximum disponible, et rien ne le lui dispute. L'état ne se
+ * dit plus par la couleur du trait mais par un aplat plein — bleu, vert — que le blanc ne concurrence
+ * pas.
+ *
+ * Les fonds, eux, restent ceux du reste de l'application : c'est le contour qui porte cet écran, pas
+ * la surface. Relever les fonds l'avait éclairci d'un bloc, jusqu'à effacer la différence entre une
+ * pastille de coup et le fond de sa carte — le contraste gagné sur la page se perdait sur le voisin.
+ *
+ * Contrastes obtenus : 18:1 du contour blanc sur le fond d'une pastille de coup, 13:1 sur celui d'une
+ * touche du clavier — loin au-dessus du seuil des éléments d'interface.
+ */
+.saisie {
+  --trait: #fff;
+}
+
+/*
+ * Le clavier prend la fenêtre : sur cet écran seul, l'en-tête de l'application et le ☰ s'effacent.
+ * La première rangée de la grille n'a plus rien à porter, et le bandeau du poste remonte tout en
+ * haut.
+ *
+ * Ce que l'en-tête portait est déjà su ou déjà dit ailleurs — la compétition a été désignée bien
+ * avant d'arriver là, et l'état réseau se dit dans la ligne d'envoi dès la première frappe qui ne
+ * passe pas (« En attente — renvoi à la reconnexion »). Le ☰, lui, n'avait rien à faire là : entre
+ * deux tireurs, aucun autre écran ne s'ouvre, et le pouce court juste à côté.
+ *
+ * L'écran n'est pas pour autant sans issue : « ← » ramène à la grille des postes, qui rend l'en-tête
+ * et le menu. C'est le seul chemin, et c'est celui qu'on prend de toute façon.
+ *
+ * `:has()` plutôt qu'un `useLocation` dans `App` : la route `/saisie` couvre indistinctement le
+ * choix du stand, la grille des postes et le clavier, et les deux premiers gardent l'un et l'autre —
+ * ce sont des listes qui défilent, où savoir dans quelle compétition on entre a du sens. Seul le
+ * clavier les retire, et lui seul sait qu'il est monté. Sur un navigateur qui ignore `:has()`, la
+ * règle ne s'applique pas et l'écran reste tel qu'avant : rien ne casse.
+ */
+.application:has(.saisie--tirs) .entete,
+.application:has(.saisie--tirs) .menu {
+  display: none;
+}
+
+/* Au-delà du seuil, la navigation n'est plus un tiroir mais une colonne : elle ne prend rien au
+   clavier, et la masquer laisserait sa colonne de 200px vide au milieu de l'écran. Elle reste donc.
+   C'est bien du terminal du pas de tir qu'il s'agit ici, pas du poste d'administration. */
+@media (min-width: 1120px) {
+  .application:has(.saisie--tirs) .menu {
+    display: block;
+  }
+}
+
+/*
+ * Et 2px, pas 1 : au soleil, un trait fin se délave quel que soit son contraste — c'est la surface
+ * d'encre qui le fait tenir. Seules les commandes s'épaississent ; le cadre de la carte reste fin.
+ */
+.saisie .segment,
+.saisie .poste,
+.saisie .puce,
+.saisie .coup,
+.saisie .clavier button,
+.saisie .champ input,
+.saisie .fil button {
+  border-width: 2px;
+}
+
+/*
+ * L'état se dit par l'aplat, sur le modèle de `button.principal` : fond de la couleur, contour de la
+ * même couleur, texte sombre. Un simple liseré coloré était le premier à se perdre au soleil ; une
+ * pastille pleine se reconnaît à bout de bras avant qu'on l'ait lue.
+ *
+ * Le contour garde son épaisseur neutre : de la couleur du fond, il ne se voit plus, et l'épaissir ne
+ * ferait que rogner la place du chiffre.
+ */
+.saisie .puce.actif,
+.saisie .coup.actif {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121c;
+}
+
+.saisie .puce.faite {
+  background: var(--succes);
+  border-color: var(--succes);
+  color: #06121c;
+}
+
+/* Le marqueur de mouche vit sur la pastille du coup : sur l'aplat bleu du coup courant, il prend la
+   couleur du texte, sans quoi il serait bleu sur bleu. */
+.saisie .coup.actif .coup-mouche {
+  color: #06121c;
+}
+
+/*
+ * La touche de mouche, elle, garde son liseré : c'est le seul bouton dont l'aplat bleu est déjà pris
+ * — il dit « mouche posée » (`.mouche.posee`). La remplir quand elle est simplement disponible
+ * rendrait les deux états identiques. D'où le liseré, doublé à 4px pour tenir son rang face aux
+ * aplats voisins ; désactivée, elle retombe au contour neutre et n'a pas à l'être.
+ */
+.saisie .clavier .mouche:not(:disabled) {
+  border-width: 4px;
+}
+
+/* Le vert du poste occupé se dérive de `--trait` par `color-mix` : mélangé à du blanc, il vire au
+   menthe pâle. Cet écran le nomme donc en propre. Pas d'aplat ici — tous les postes de la grille de
+   saisie sont occupés, ce serait un mur de vert. */
+.saisie .poste--occupe {
+  border-color: var(--succes);
+}
+
+/*
+ * Gras sur tout ce qui se tape et se relit d'un coup d'œil : pastilles de séries, pastilles de coups,
+ * touches du clavier. Un chiffre filaire s'évanouit au soleil bien avant sa couleur de fond.
+ */
+.saisie .puce,
+.saisie .coup,
+.saisie .clavier button {
+  font-weight: 700;
+}
+
+/*
+ * Blanc partout où le gris secondaire servait : la pastille d'une série restant à saisir et la touche
+ * « effacer ». Le gris tenait son rôle à l'ombre, pas au soleil, et l'état d'une série se lit
+ * désormais à l'aplat — vert pour faite, bleu pour en cours — plus à la nuance de gris de son chiffre.
+ */
+.saisie .puce,
+.saisie .clavier .effacer {
+  color: var(--texte);
+}
+
+/*
+ * Les trois flèches du bandeau — retour aux postes, poste précédent, poste suivant — deviennent une
+ * seule famille. Elles se ressemblaient de loin sans jamais avoir été réglées ensemble : le ← tenait
+ * sa taille du bouton générique, les chevrons celle de `.navigation-postes`.
+ *
+ * Plus larges surtout, et 44px de haut — la cible tactile que tient déjà le reste de l'application
+ * (`.bouton-menu`, `.entree-menu`). Ce sont les commandes qu'on atteint sans regarder, entre deux
+ * tireurs, et la rangée que l'en-tête occupait leur revient. Le corps est celui des touches du
+ * clavier : trois commandes de même rang se lisent au même corps.
+ */
+.saisie--tirs .fil button {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/*
+ * Le clavier n'est pas la suite des séries : il les remplit. Un trait l'en détache, et l'air qui va
+ * avec — les deux grilles partagent colonnes, largeur de case et contour blanc, et sans rupture la
+ * dernière rangée de coups et la première rangée de touches se confondent sous le pouce.
+ *
+ * 1px et non 2 : c'est une séparation, pas un contour de commande, et l'épaissir la ferait lire
+ * comme un bord de conteneur.
+ */
+.saisie--tirs .clavier {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--trait);
+}
+
+/*
+ * Les trois totaux gagnent 30 %. Ce sont les nombres qu'on annonce au tireur, lus à bout de bras et
+ * souvent de biais : ils méritent la place que la disparition de l'en-tête a rendue.
+ *
+ * Chacun part de sa taille propre — 1,25rem pour le match, 1rem pour les deux sous-totaux — donc
+ * l'écart se conserve : le total du match reste le plus gros, et les couleurs comme les graisses
+ * gardent la hiérarchie posée plus haut (vert et gras pour le match, bleu et graisse ordinaire pour
+ * la phase, blanc pour la série).
+ *
+ * Le bandeau étant en `nowrap`, ce que le total du match prend en largeur, le nom du tireur le cède :
+ * c'est l'arbitrage déjà inscrit dans `.fil--serre`.
+ */
+.saisie--tirs .fil .total {
+  font-size: 1.625rem;
+}
+
+.saisie--tirs .phase-total,
+.saisie--tirs .serie-total {
+  font-size: 1.3rem;
+}
+
 .entete-serie {
   display: flex;
   align-items: baseline;
@@ -1081,13 +1440,15 @@ ol.aide {
   gap: 10px;
 }
 
-/* Total d'une série : même habillage que le sous-total de phase, puisque c'est un total
-   intermédiaire de même nature. Le vert gras reste au total du match, qu'on cherche en premier.
+/* Total d'une série : en blanc, une couleur à lui.
+   Les trois totaux de l'écran de saisie se lisent alors sans les confondre — la série en blanc, le
+   sous-total de phase en bleu, le total du match en vert et en grand. Partager le bleu de la phase
+   les rendait indistincts alors qu'ils sont voisins à l'écran.
    `margin-left: auto` vaut dans les deux cas : avec le libellé « Série N » il pousse le nombre au
    bout, et sans lui — série non appariée — il l'y amène quand même. */
 .serie-total {
   margin-left: auto;
-  color: var(--accent);
+  color: var(--texte);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1124,10 +1485,44 @@ ol.aide {
   color: var(--texte);
 }
 
-.coups {
+/*
+ * Coups et clavier : cinq colonnes, dix quand il y a la place — jamais un compte quelconque.
+ *
+ * Une feuille de match se lit par paquets de cinq : une série de 10 s'offre en deux lignes de 5, un
+ * TAR 13 en 5 / 5 / 3. En `auto-fit`, le compte tombait sur 4, 6, 7 ou 9 selon la largeur, et
+ * l'opérateur perdait le repère qui lui sert à recompter. `auto-fit` ne sait pas exprimer « un
+ * multiple de 5 », d'où la seule media query de cette feuille.
+ *
+ * Le seuil se déduit, en comptant tout ce qui rogne la fenêtre : 12px de `padding` de chaque côté
+ * pour `.application`, 15px pour la `.carte` qui porte la saisie, soit 54px. Dix pastilles de 52px
+ * et neuf gouttières de 6px demandent 574px utiles, donc 628px de fenêtre — d'où 640px, le premier
+ * palier rond au-dessus.
+ *
+ * En deçà, cinq colonnes donnent `(fenêtre − 78) / 5` : 62px sur un téléphone courant de 390px, donc
+ * plus large qu'avant ; 48px sur les 320px des plus anciens, sous les 52px visés jusqu'ici mais
+ * au-dessus du seuil tactile usuel. Compromis assumé : le comptage par cinq vaut ces quelques pixels.
+ *
+ * Les deux grilles partagent compte et gouttière **à dessein** : elles se suivent à l'écran, et les
+ * touches tombent ainsi exactement sous les pastilles qu'elles remplissent.
+ *
+ * `minmax(0, 1fr)` et non `1fr` : sans le `0`, la piste refuse de descendre sous la largeur de son
+ * contenu, et le mot « effacer » ferait déborder la grille sur un téléphone étroit.
+ */
+.coups,
+.clavier {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .coups,
+  .clavier {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+.coups {
   list-style: none;
   margin: 10px 0;
   padding: 0;
@@ -1150,11 +1545,22 @@ ol.aide {
   background: var(--fond-actif);
 }
 
+/* Marqueur de mouche sur la pastille : en exposant, pour ne pas déranger l'alignement des valeurs. */
+.coup-mouche {
+  margin-left: 2px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  vertical-align: super;
+}
+
 .clavier {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
-  gap: 6px;
   margin: 12px 0;
+}
+
+/* Domaine trop large pour un clavier : la saisie libre prend la ligne entière, une cellule de
+   colonne ne laisserait pas de quoi lire le nombre tapé. */
+.clavier input {
+  grid-column: 1 / -1;
 }
 
 .clavier button {
@@ -1169,6 +1575,27 @@ ol.aide {
 .clavier .effacer {
   font-size: 0.95rem;
   color: var(--texte-secondaire);
+}
+
+/*
+ * Touche de mouche : bascule, et non valeur. Elle porte sur le dernier coup saisi et reste donc
+ * désactivée tant qu'aucun coup n'est assez haut pour l'accepter.
+ */
+.clavier .mouche {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.clavier .mouche.posee {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121c;
+}
+
+.clavier .mouche:disabled {
+  border-color: var(--trait);
+  color: var(--texte-secondaire);
+  opacity: 0.5;
 }
 
 .valider {
@@ -1212,6 +1639,23 @@ ol.aide {
 
 .tableau tr.non-classe {
   color: var(--texte-secondaire);
+}
+
+/*
+ * Ligne d'édition : le formulaire prend la place de la ligne qu'il modifie, sur toute la largeur du
+ * tableau. Ce qui la précède ne bouge pas, et les champs s'ouvrent là où on vient de cliquer plutôt
+ * qu'en tête d'une liste de deux cents tireurs.
+ *
+ * La cellule ne garde que sa marge verticale — la carte du formulaire porte déjà la sienne — et sa
+ * marge basse s'annule : réglée pour une carte isolée dans la page, elle creuserait un blanc avant
+ * la ligne suivante.
+ */
+.ligne-edition > td {
+  padding: 8px 0;
+}
+
+.ligne-edition .carte {
+  margin: 0;
 }
 
 .tableau td.colonne-actions,

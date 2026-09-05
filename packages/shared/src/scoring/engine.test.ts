@@ -28,18 +28,27 @@ function typeSerie(partiel: Partial<TypeSerie> & Pick<TypeSerie, 'scoringConfig'
   };
 }
 
-/** Fabrique de série saisie : les valeurs sont données dans l'ordre de tir. */
+/**
+ * Fabrique de série saisie : les valeurs sont données dans l'ordre de tir.
+ * `mouches` porte les rangs (1-based) des coups marqués — la façon dont on les lit sur une feuille.
+ */
 function serie(
   ts: TypeSerie,
   valeurs: readonly (number | null)[],
-  options?: { ordre?: number; temps?: number | null; phase?: Phase | null },
+  options?: {
+    ordre?: number;
+    temps?: number | null;
+    phase?: Phase | null;
+    mouches?: readonly number[];
+  },
 ): SerieSaisie {
+  const marques = new Set(options?.mouches ?? []);
   return {
     ordre: options?.ordre ?? 1,
     typeSerie: ts,
     temps: options?.temps ?? null,
     phase: options?.phase ?? null,
-    coups: valeurs.map((valeur, i) => ({ ordre: i + 1, valeur })),
+    coups: valeurs.map((valeur, i) => ({ ordre: i + 1, valeur, mouche: marques.has(i + 1) })),
   };
 }
 
@@ -82,15 +91,40 @@ describe('génération de la structure (§5.1)', () => {
 });
 
 describe('famille precision — anneaux entiers', () => {
-  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }) });
+  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilDix: 10 }) });
 
-  it('somme les points et compte les 10 et les mouches', () => {
-    const resultat = calculerSerie(serie(ts, [10, 10, 9, 9, 8, 10, 7, 9, 10, 6]));
+  it('somme les points et compte les 10 ; les mouches sont celles qui ont été saisies', () => {
+    // Quatre 10 (rangs 1, 2, 6, 9) mais deux mouches seulement : sur une cible entière, la valeur
+    // ne dit pas si l'impact est dans l'anneau intérieur.
+    const resultat = calculerSerie(
+      serie(ts, [10, 10, 9, 9, 8, 10, 7, 9, 10, 6], { mouches: [2, 6] }),
+    );
 
     expect(resultat.total).toBe(88);
     expect(resultat.nbDix).toBe(4);
-    expect(resultat.nbMouches).toBe(4);
+    expect(resultat.nbMouches).toBe(2);
     expect(resultat.complete).toBe(true);
+  });
+
+  it('ignore une mouche posée sur un coup qui ne peut pas la porter', () => {
+    // Rang 3 : un 9 marqué mouche. Le serveur refuse une telle saisie ; le moteur, lui, ne la
+    // compte pas — les deux disent la même règle, `moucheAutorisee`.
+    const resultat = calculerSerie(
+      serie(ts, [10, 10, 9, 9, 9, 9, 9, 9, 9, 9], { mouches: [1, 3] }),
+    );
+
+    expect(resultat.nbMouches).toBe(1);
+  });
+
+  it('ne compte aucune mouche quand le type de série n’en a pas', () => {
+    const sansMouche = typeSerie({
+      scoringConfig: precisionAnneaux({ mouche: { type: 'aucune' }, seuilDix: 10 }),
+    });
+
+    const resultat = calculerSerie(serie(sansMouche, coupsPour(100), { mouches: [1, 2, 3] }));
+
+    expect(resultat.nbDix).toBe(10);
+    expect(resultat.nbMouches).toBe(0);
   });
 
   it('reste calculable sur une série partielle', () => {
@@ -146,7 +180,7 @@ describe('nbCoupsRetenus — cas TAR (13 coups, 10 retenus)', () => {
     nom: 'TAR 13/10',
     nbCoups: 13,
     nbCoupsRetenus: 10,
-    scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }),
+    scoringConfig: precisionAnneaux({ seuilDix: 10 }),
   });
 
   it('ne somme que les dix meilleurs coups', () => {
@@ -159,7 +193,13 @@ describe('nbCoupsRetenus — cas TAR (13 coups, 10 retenus)', () => {
   });
 
   it('ne compte les 10 et les mouches que sur les coups retenus', () => {
-    const resultat = calculerSerie(serie(ts, [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]));
+    // Treize 10 tous marqués mouche : seuls les dix retenus comptent, des deux côtés. Le tireur ne
+    // gagnerait pas un départage avec des mouches tirées sur des coups que le total écarte.
+    const resultat = calculerSerie(
+      serie(ts, [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], {
+        mouches: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+      }),
+    );
 
     expect(resultat.nbDix).toBe(10);
     expect(resultat.nbMouches).toBe(10);
@@ -248,7 +288,7 @@ describe('famille hit_factor', () => {
 });
 
 describe('départage (§5.2)', () => {
-  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilMouche: 10, seuilDix: 10 }) });
+  const ts = typeSerie({ scoringConfig: precisionAnneaux({ seuilDix: 10 }) });
 
   it('classe le total décroissant en premier', () => {
     const a = { total: 560, departConfig: null };
@@ -273,13 +313,15 @@ describe('départage (§5.2)', () => {
 
   it('recalcule les valeurs de départage depuis les coups', () => {
     const resultat = calculerEngagement([
-      serie(ts, [10, 10, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 1 }),
-      serie(ts, [10, 9, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 2 }),
+      serie(ts, [10, 10, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 1, mouches: [1] }),
+      serie(ts, [10, 9, 9, 9, 9, 9, 9, 9, 9, 9], { ordre: 2, mouches: [1] }),
     ]);
 
+    // Trois 10 mais deux mouches : sur cible entière les deux comptages sont bien distincts, ce qui
+    // rend `nb_mouches` utile comme premier critère de départage.
     expect(resultat.departConfig).toEqual({
       nbDix: 3,
-      nbMouches: 3,
+      nbMouches: 2,
       totauxSeries: [92, 91],
       derniereSerie: 91,
     });
@@ -422,5 +464,67 @@ describe('validation de la saisie', () => {
     expect(validerSaisieSerie(tsv, [5, 5], 12.5)).toEqual([]);
     expect(validerSaisieSerie(tsv, [5, 5], -1)).toHaveLength(1);
     expect(validerSaisieSerie(ts, [9, 9, 9, 9, 9], 10)).toHaveLength(1);
+  });
+});
+
+describe('validation des mouches (§5.2)', () => {
+  const ts = typeSerie({ nbCoups: 5, scoringConfig: precisionAnneaux() });
+
+  it('accepte les mouches posées sur des coups qui peuvent les porter', () => {
+    expect(
+      validerSaisieSerie(ts, [10, 9, 10, 9, 9], null, [true, false, true, false, false]),
+    ).toEqual([]);
+  });
+
+  it('accepte une soumission sans mouches — les envois d’avant la mouche restent valides', () => {
+    expect(validerSaisieSerie(ts, [10, 9, 10, 9, 9])).toEqual([]);
+  });
+
+  it('refuse une mouche sous la valeur minimale, en disant à partir de quand', () => {
+    const erreurs = validerSaisieSerie(ts, [10, 9, 9, 9, 9], null, [
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+
+    expect(erreurs.map((e) => e.ordre)).toEqual([2]);
+    expect(erreurs[0]!.message).toMatch(/à partir de 10/);
+  });
+
+  it('refuse une mouche sur un emplacement resté vide', () => {
+    const erreurs = validerSaisieSerie(ts, [10, null, null, null, null], null, [
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+
+    expect(erreurs.map((e) => e.ordre)).toEqual([2]);
+    expect(erreurs[0]!.message).toMatch(/vide/);
+  });
+
+  it('refuse une mouche sur un type de série qui ne la saisit pas', () => {
+    const finale = typeSerie({ nbCoups: 5, scoringConfig: precisionDecimale() });
+
+    const erreurs = validerSaisieSerie(finale, [10.9, 9, 9, 9, 9], null, [
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+
+    expect(erreurs).toHaveLength(1);
+    expect(erreurs[0]!.message).toMatch(/ne saisit pas la mouche/);
+  });
+
+  it('refuse des mouches désalignées des valeurs', () => {
+    const erreurs = validerSaisieSerie(ts, [10, 9, 9, 9, 9], null, [true, false]);
+
+    expect(erreurs).toHaveLength(1);
+    expect(erreurs[0]!.ordre).toBeNull();
   });
 });

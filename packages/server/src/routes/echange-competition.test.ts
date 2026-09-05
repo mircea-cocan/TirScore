@@ -39,7 +39,7 @@ interface DocumentCompetition {
     engagements: Array<{
       licence: string;
       poste: number;
-      series: Array<{ ordre: number; valeurs: Array<number | null> }>;
+      series: Array<{ ordre: number; valeurs: Array<number | null>; mouches?: boolean[] }>;
     }>;
   }>;
 }
@@ -48,6 +48,8 @@ interface Rapport {
   competition: { cree: boolean; misAJour: boolean };
   matchs: { crees: string[]; ignores: string[] };
   engagements: { crees: string[]; ignores: string[] };
+  postesSupprimes: number;
+  engagementsSupprimes: number;
   coupsEcrits: number;
   anomalies: string[];
 }
@@ -232,17 +234,69 @@ describe('appariement des séries dans l’archive', () => {
   });
 });
 
+/**
+ * Du référentiel qu'aucun match n'emploie — c'est lui qui distingue « le catalogue du club » de
+ * « ce que la compétition utilise ». Le jeu de démonstration n'en contient pas : toutes ses
+ * disciplines sont proposées, tous ses stands accueillent un match, tous ses tireurs sont engagés.
+ */
+async function creerReferentielInutilise(): Promise<void> {
+  const cree = async (chemin: string, corps: unknown) => {
+    const reponse = await app.inject({ method: 'POST', url: `/api${chemin}`, payload: corps });
+    expect(reponse.statusCode).toBe(201);
+    return reponse.json() as { id: number };
+  };
+
+  const types = (await app.inject({ method: 'GET', url: '/api/types-serie' })).json() as Array<{
+    id: number;
+  }>;
+
+  await cree('/disciplines', {
+    nom: 'Pistolet vitesse — jamais programmé',
+    typesSerieIds: [types[0]!.id],
+  });
+  await cree('/stands', { nom: 'Stand 25 mètres — hors saison', distance: 25, nbPostes: 6 });
+
+  const club = await cree('/clubs', { nom: 'Club sans engagé' });
+  await cree('/tireurs', {
+    licence: '99999999',
+    nom: 'Fournier',
+    prenom: 'Sylvie',
+    sexe: 'F',
+    anneeNaissance: 1988,
+    clubId: club.id,
+  });
+}
+
 describe('export d’une compétition', () => {
-  it('embarque tout ce que la compétition référence, et rien d’autre', async () => {
+  /**
+   * Le document alimente aussi l'appareil autonome, qui doit pouvoir créer n'importe quel match et
+   * engager n'importe quel licencié. Un référentiel réduit à ce que la compétition emploie en
+   * ferait une instance au rabais.
+   */
+  it('embarque le catalogue entier du club, pas seulement ce qu’elle utilise', async () => {
+    await creerReferentielInutilise();
     const document = await exporter();
 
     expect(document.format).toBe('tirscore.competition');
     expect(document.competition.nom).toMatch(/Championnat interne/);
-    // Les deux disciplines proposées par ses matchs, et elles seules : le catalogue du club en
-    // compte sept types de série, le document n'en emporte que deux.
-    expect(document.disciplines.map((d) => d.nom)).toEqual(['ISSF 10 m — 60 coups', 'TAR 830']);
-    expect(document.typesSerie).toHaveLength(2);
-    expect(document.stands.map((s) => s.nom)).toEqual(['Stand 10 mètres', 'Stand 50 mètres']);
+
+    expect(document.disciplines.map((d) => d.nom)).toContain('Pistolet vitesse — jamais programmé');
+    expect(document.stands.map((s) => s.nom)).toContain('Stand 25 mètres — hors saison');
+    expect(document.tireurs.map((t) => t.licence)).toContain('99999999');
+    expect(document.clubs.map((c) => c.nom)).toContain('Club sans engagé');
+    // Les sept du catalogue, et non les deux qu'emploient les disciplines des matchs.
+    expect(document.typesSerie).toHaveLength(7);
+  });
+
+  it('emporte toujours ce que la compétition référence', async () => {
+    const document = await exporter();
+
+    expect(document.disciplines.map((d) => d.nom)).toEqual(
+      expect.arrayContaining(['ISSF 10 m — 60 coups', 'TAR 830']),
+    );
+    expect(document.stands.map((s) => s.nom)).toEqual(
+      expect.arrayContaining(['Stand 10 mètres', 'Stand 50 mètres']),
+    );
     expect(document.tireurs).toHaveLength(5);
   });
 
@@ -345,10 +399,13 @@ describe('import dans une instance vierge', () => {
         payload: { document },
       });
 
+      // Désignées par leur nom et non par leur rang : le catalogue entier voyage désormais, et
+      // l'ordre d'une liste n'est pas ce que ce test vérifie.
       const disciplines = (
         await vierge.app.inject({ method: 'GET', url: '/api/disciplines' })
       ).json() as Array<{ nom: string; typesSerie: Array<{ phase: { nom: string } | null }> }>;
-      expect(disciplines[0]!.typesSerie.map((t) => t.phase?.nom)).toEqual([
+      const issf = disciplines.find((d) => d.nom.startsWith('ISSF'))!;
+      expect(issf.typesSerie.map((t) => t.phase?.nom)).toEqual([
         'Première mi-temps',
         'Première mi-temps',
         'Première mi-temps',
@@ -360,7 +417,57 @@ describe('import dans une instance vierge', () => {
       const stands = (
         await vierge.app.inject({ method: 'GET', url: '/api/stands' })
       ).json() as Array<{ nom: string; postes: unknown[] }>;
-      expect(stands[0]!.postes).toHaveLength(10);
+      expect(stands.find((s) => s.nom === 'Stand 10 mètres')!.postes).toHaveLength(10);
+    } finally {
+      await vierge.fermer();
+    }
+  });
+
+  /**
+   * Le symptôme signalé : sur le téléphone, créer un match ne proposait que les disciplines déjà
+   * employées par un match du serveur. C'est ce test qui garde la porte.
+   */
+  it('rend l’appareil capable de créer un match sur n’importe quelle discipline', async () => {
+    await creerReferentielInutilise();
+    const document = await exporter();
+    const vierge = await instanceVierge();
+    try {
+      const reponse = await vierge.app.inject({
+        method: 'POST',
+        url: '/api/competitions/import',
+        payload: { document },
+      });
+      expect((reponse.json() as Rapport).anomalies).toEqual([]);
+
+      const disciplines = (
+        await vierge.app.inject({ method: 'GET', url: '/api/disciplines' })
+      ).json() as Array<{ id: number; nom: string }>;
+      const jamaisProgrammee = disciplines.find((d) => d.nom.startsWith('Pistolet vitesse'));
+      expect(jamaisProgrammee).toBeDefined();
+
+      // L'assertion qui compte : on peut réellement monter un match dessus, pas seulement la lire.
+      const stands = (
+        await vierge.app.inject({ method: 'GET', url: '/api/stands' })
+      ).json() as Array<{
+        id: number;
+        nom: string;
+      }>;
+      const competitions = (
+        await vierge.app.inject({ method: 'GET', url: '/api/competitions' })
+      ).json() as Array<{ id: number }>;
+
+      const creation = await vierge.app.inject({
+        method: 'POST',
+        url: '/api/matchs',
+        payload: {
+          competitionId: competitions[0]!.id,
+          standId: stands.find((s) => s.nom.startsWith('Stand 25 mètres'))!.id,
+          moment: '2026-09-01T09:00',
+          disciplinesIds: [jamaisProgrammee!.id],
+        },
+      });
+
+      expect(creation.statusCode).toBe(201);
     } finally {
       await vierge.fermer();
     }
@@ -446,6 +553,29 @@ describe('réimport sur l’instance d’origine', () => {
     ).toBe(573);
   });
 
+  /**
+   * Le document porte tout le catalogue des stands. En mode `remplacer`, il peut donc réduire un
+   * stand que la compétition ne touche même pas — la seule chose qu'un import efface. L'aperçu doit
+   * l'annoncer avant qu'on confirme.
+   */
+  it('annonce les postes qu’un remplacement supprimerait', async () => {
+    const document = await exporter();
+    const stand = document.stands.find((s) => s.nom === 'Stand 10 mètres')!;
+    stand.nbPostes = 2;
+
+    const reponse = await app.inject({
+      method: 'POST',
+      url: '/api/competitions/import',
+      payload: { document, mode: 'remplacer', apercu: true },
+    });
+
+    const rapport = reponse.json() as Rapport;
+    expect(rapport.postesSupprimes).toBe(8);
+    expect(rapport.engagementsSupprimes).toBeGreaterThan(0);
+    // Aperçu : rien n'a bougé malgré l'annonce.
+    expect(compter(db, 'poste')).toBeGreaterThan(2);
+  });
+
   it('n’écrit rien en mode aperçu', async () => {
     const document = await exporter();
     const vierge = await instanceVierge();
@@ -462,6 +592,122 @@ describe('réimport sur l’instance d’origine', () => {
       expect(rapport.coupsEcrits).toBe(574);
       expect(compter(vierge.db, 'competition')).toBe(0);
       expect(compter(vierge.db, 'coup')).toBe(0);
+    } finally {
+      await vierge.fermer();
+    }
+  });
+});
+
+/**
+ * Sur une cible à anneaux entiers, la mouche ne se déduit d'aucune valeur : elle est saisie avec le
+ * coup. Elle doit donc voyager par elle-même — un document qui ne la transporte pas ferait perdre
+ * le premier critère de départage au premier transfert.
+ */
+describe('les mouches traversent l’archive', () => {
+  /** Marque deux des 10 d'Ardent sur sa première série. */
+  async function saisirDeuxMouches(): Promise<void> {
+    const reponse = await app.inject({
+      method: 'PUT',
+      url: '/api/engagements/1/series/1/coups',
+      payload: {
+        valeurs: [10, 10, 10, 9, 9, 9, 9, 9, 9, 9],
+        mouches: [true, false, true, false, false, false, false, false, false, false],
+        temps: null,
+      },
+    });
+    expect(reponse.statusCode).toBe(200);
+  }
+
+  async function nbMouches(instance: FastifyInstance, engagementId: number): Promise<number> {
+    const detail = (
+      await instance.inject({ method: 'GET', url: `/api/engagements/${engagementId}` })
+    ).json() as { departConfig: { nbDix: number; nbMouches: number } };
+    return detail.departConfig.nbMouches;
+  }
+
+  it('les compte à la saisie sans les confondre avec les 10', async () => {
+    await saisirDeuxMouches();
+
+    const detail = (await app.inject({ method: 'GET', url: '/api/engagements/1' })).json() as {
+      departConfig: { nbDix: number; nbMouches: number };
+    };
+
+    expect(detail.departConfig.nbMouches).toBe(2);
+    expect(detail.departConfig.nbDix).toBeGreaterThan(2);
+  });
+
+  it('refuse une mouche sur un coup qui ne peut pas la porter', async () => {
+    const reponse = await app.inject({
+      method: 'PUT',
+      url: '/api/engagements/1/series/1/coups',
+      payload: {
+        valeurs: [9, 9, 9, 9, 9, 9, 9, 9, 9, 9],
+        mouches: [true, false, false, false, false, false, false, false, false, false],
+        temps: null,
+      },
+    });
+
+    expect(reponse.statusCode).toBe(400);
+  });
+
+  it('les emporte dans le document, et seulement là où il y en a', async () => {
+    await saisirDeuxMouches();
+    const document = await exporter();
+
+    const ardent = document.matchs[0]!.engagements.find((e) => e.licence === '00112233')!;
+    expect(ardent.series[0]!.mouches).toEqual([
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // Les séries sans mouche n'alourdissent pas le document.
+    expect(ardent.series[1]!.mouches).toBeUndefined();
+  });
+
+  it('les restitue à l’import dans une instance vierge', async () => {
+    await saisirDeuxMouches();
+    const document = await exporter();
+
+    const vierge = await instanceVierge();
+    try {
+      const reponse = await vierge.app.inject({
+        method: 'POST',
+        url: '/api/competitions/import',
+        payload: { document },
+      });
+      expect((reponse.json() as Rapport).anomalies).toEqual([]);
+
+      expect(await nbMouches(vierge.app, 1)).toBe(2);
+    } finally {
+      await vierge.fermer();
+    }
+  });
+
+  it('importe un document antérieur, écrit avant la mouche', async () => {
+    await saisirDeuxMouches();
+    const document = await exporter();
+    for (const m of document.matchs) {
+      for (const e of m.engagements) for (const s of e.series) delete s.mouches;
+    }
+
+    const vierge = await instanceVierge();
+    try {
+      const reponse = await vierge.app.inject({
+        method: 'POST',
+        url: '/api/competitions/import',
+        payload: { document },
+      });
+
+      expect((reponse.json() as Rapport).anomalies).toEqual([]);
+      // Les valeurs sont là, les mouches non : le document ne les portait pas.
+      expect(await nbMouches(vierge.app, 1)).toBe(0);
     } finally {
       await vierge.fermer();
     }

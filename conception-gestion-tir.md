@@ -50,7 +50,12 @@ La catégorie de tir dans laquelle on est classé (ex. P/R 831, 830, 832, ISSF s
 - `valeurs de saisie autorisées` (le domaine : 0–10, ou touché/manqué…)
 - `barème` : conversion saisie → points (anneau = sa valeur ; gong touché = 20, sinon 0)
 - `nombre de coups` de la série
-- La **mouche / le centre** se déduit de la valeur du coup lorsque la cible a un anneau intérieur.
+- La **mouche / le centre**, quand la cible en a un, se détermine de deux façons selon la cible :
+  - **déduite** de la valeur du coup lorsque celle-ci la code (cible décimale : 10.9) ;
+  - **saisie avec le coup** lorsqu'elle ne le peut pas. Sur une cible à anneaux entiers (C50, C10),
+    un 10 mouche et un 10 ordinaire s'écrivent tous deux « 10 » : la mouche est une information
+    complémentaire du coup, pas un anneau supplémentaire. Le type de série fixe la valeur minimale
+    d'un coup pouvant la porter.
 
 ### Stand
 Le pas de tir physique du club.
@@ -122,7 +127,7 @@ Un impact. Seule donnée réellement saisie.
 
 ### Structure et saisie d'un match
 - La structure d'un match (ses séries et le nombre de coups par série) se **génère automatiquement** à partir de la discipline de l'engagement : discipline → suite de types de série → séries → emplacements de coups.
-- La **saisie se fait coup par coup**. Le coup est la **seule donnée saisie**.
+- La **saisie se fait coup par coup**. Le coup est la **seule donnée saisie** — sa valeur, et sa mouche quand la cible ne permet pas de la coder.
 - Tout le reste se **calcule** à partir des coups : totaux de série, total de match, comptage des 10 et des mouches, et donc l'ensemble du départage.
 - La cible du type de série définit les valeurs autorisées et le score max, ce qui permet de **valider chaque coup** à la saisie.
 - Les balles d'essai ne sont pas comptées et, par défaut, pas stockées.

@@ -1,0 +1,1 @@
+ALTER TABLE `coup` ADD `mouche` integer DEFAULT false NOT NULL;

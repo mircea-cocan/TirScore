@@ -210,7 +210,7 @@ export function chargerSeriesSaisies(db: Lecteur, engagementId: number): SerieSa
 
   return series.map((ligne) => {
     const coups = db
-      .select({ ordre: coup.ordre, valeur: coup.valeur })
+      .select({ ordre: coup.ordre, valeur: coup.valeur, mouche: coup.mouche })
       .from(coup)
       .where(eq(coup.serieId, ligne.serie.id))
       .orderBy(asc(coup.ordre))
@@ -288,7 +288,12 @@ export function soumettreSerie(
     if (!cible) throw introuvable(`Série ${ordre} de l'engagement ${engagementId}`);
 
     const typeSerieDomaine = versTypeSerieDomaine(cible.typeSerie);
-    const erreurs = validerSaisieSerie(typeSerieDomaine, soumission.valeurs, soumission.temps);
+    const erreurs = validerSaisieSerie(
+      typeSerieDomaine,
+      soumission.valeurs,
+      soumission.temps,
+      soumission.mouches ?? [],
+    );
     if (erreurs.length > 0) {
       throw requeteInvalide('Saisie de série invalide', erreurs);
     }
@@ -301,6 +306,7 @@ export function soumettreSerie(
           serieId: cible.serie.id,
           ordre: index + 1,
           valeur,
+          mouche: soumission.mouches?.[index] ?? false,
         })),
       )
       .run();

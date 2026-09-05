@@ -113,7 +113,7 @@ Clés primaires techniques `id`. Les colonnes `*_config` sont stockées en **JSO
 
 **discipline** — `id`, `nom` (ex. « TAR 830 », « ISSF 10 m »).
 
-**type_serie** *(catalogue réutilisable — porte tout le scoring)* — `id`, `nom`, `famille_score` (`precision` | `comptage` | `hit_factor`), `cible`, `nb_coups`, `nb_coups_retenus` (NULL = tous ; sinon on garde les N meilleurs, cas TAR), `scoring_config` (JSON : valeurs de saisie autorisées, barème saisie→points, seuil de mouche/centre).
+**type_serie** *(catalogue réutilisable — porte tout le scoring)* — `id`, `nom`, `famille_score` (`precision` | `comptage` | `hit_factor`), `cible`, `nb_coups`, `nb_coups_retenus` (NULL = tous ; sinon on garde les N meilleurs, cas TAR), `scoring_config` (JSON : valeurs de saisie autorisées, barème saisie→points, règle de mouche/centre).
 
 **discipline_type_serie** *(enchaînement ordonné)* — `discipline_id` → discipline, `type_serie_id` → type_serie, `ordre` ; PK composite `(discipline_id, ordre)`.
 
@@ -129,7 +129,7 @@ Clés primaires techniques `id`. Les colonnes `*_config` sont stockées en **JSO
 
 **serie** — `id`, `engagement_id` → engagement, `type_serie_id` → type_serie, `ordre`, `temps` (NULL ; renseigné pour la famille `hit_factor`, voir §5.3 et §9).
 
-**coup** *(seule donnée réellement saisie)* — `id`, `serie_id` → serie, `ordre`, `valeur` (valeur brute saisie : anneau, décimale, touché/manqué…).
+**coup** *(seule donnée réellement saisie)* — `id`, `serie_id` → serie, `ordre`, `valeur` (valeur brute saisie : anneau, décimale, touché/manqué…), `mouche` (booléen — voir §5.2 : sur une cible à anneaux entiers, la mouche n'est pas dérivable de la valeur, elle est donc saisie avec le coup).
 
 ### 4.3 Cohérences à garantir (contraintes + logique applicative)
 
@@ -157,6 +157,7 @@ totaux de série ──(règle du match)──▶ total de l'engagement
 
 - **Total de série** : somme des points des coups ; si `nb_coups_retenus` est défini (cas TAR), on ne somme que les N meilleurs.
 - **Total de l'engagement** : agrégation des séries selon la famille (§5.3).
+- **Mouche / centre** : la règle vit dans `scoring_config`. Trois cas — `aucune` (la cible n'en a pas), `deduite` (la valeur code le centre : 10.9 en finale ISSF, un seuil suffit), `saisie` (la valeur ne peut pas le coder : sur C50 ou C10, un 10 mouche et un 10 ordinaire s'écrivent tous deux « 10 »). Dans ce dernier cas la mouche est **saisie avec le coup** et stockée sur lui — c'est une part de la donnée saisie, pas un cache, rien ne permettrait de la reconstruire. Les mouches se comptent, comme les 10, sur les seuls coups retenus.
 - **Départage** : recalcul d'une liste ordonnée de critères (nombre de 10, de mouches/centres, dernière série…), stockée dans `engagement.depart_config` pour trier les ex æquo.
 
 ### 5.3 Les trois familles de score (stratégie)
@@ -167,7 +168,7 @@ Le moteur applique une **stratégie** choisie par `type_serie.famille_score`. To
 - **`comptage`** : barème « touché = valeur configurable, sinon 0 ». Total = somme/nombre des touchés. Couvre les plateaux.
 - **`hit_factor`** : points ÷ temps ; le `temps` est porté par la `serie` (ou un groupe de séries, voir §9). Couvre le TSV.
 
-Le paramétrage fin (valeurs autorisées, barème, seuil de mouche) vit dans `type_serie.scoring_config`. Ajouter une variante « custom » = créer un type de série, **sans toucher au code**.
+Le paramétrage fin (valeurs autorisées, barème, règle de mouche) vit dans `type_serie.scoring_config`. Ajouter une variante « custom » = créer un type de série, **sans toucher au code**.
 
 ### 5.4 Résultats calculés
 

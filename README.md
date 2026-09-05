@@ -3,7 +3,8 @@
 Gestion des résultats des matchs de tir d'un club : matchs internes récurrents avec classement
 annuel par discipline, et compétitions régionales ouvertes.
 
-La saisie se fait **coup par coup** : le coup est la seule donnée saisie ; totaux de série, total de
+La saisie se fait **coup par coup** : le coup est la seule donnée saisie — sa valeur, et sa mouche
+quand la cible ne permet pas de la coder ; totaux de série, total de
 match, comptage des 10 et des mouches, départage et classements sont **calculés** et entièrement
 reconstructibles à partir des coups.
 
@@ -126,12 +127,17 @@ le même fichier.
 ### Archive d'une compétition
 
 `tirscore.competition` est le seul document qui emporte des **résultats**. Il contient la
-compétition, tout ce qu'elle référence — types de série, disciplines, stands, clubs, tireurs — puis
-ses matchs, ses engagements et les coups tirés. Le référentiel embarqué se limite à ce qu'elle
-utilise : archiver une saison n'emporte pas tout le catalogue du club.
+compétition, **tout le catalogue du club** — types de série, disciplines, stands, clubs, tireurs —
+puis ses matchs, ses engagements et les coups tirés.
 
-Il sert à archiver une saison, la reprendre sur une autre instance, ou transmettre les résultats
-d'un interclub au club organisateur. Une saison complète pèse quelques dizaines de kilo-octets.
+Il sert à archiver une saison, la reprendre sur une autre instance, transmettre les résultats d'un
+interclub au club organisateur, et emporter la compétition sur l'appareil autonome. Une saison
+complète pèse quelques dizaines de kilo-octets.
+
+C'est ce dernier usage qui commande le périmètre du référentiel : il n'est **pas** réduit à ce que
+la compétition emploie, sans quoi l'appareil autonome ne pourrait créer de match que sur les
+disciplines déjà programmées, ni engager un licencié qui n'a encore tiré nulle part. Contrepartie
+assumée : une archive transmise à un club voisin emporte aussi la liste complète des licenciés.
 
 Deux propriétés le rendent sûr :
 
@@ -224,7 +230,7 @@ Les migrations générées se versionnent avec le code ; le fichier `.sqlite` no
 ## Ajouter une variante de scoring
 
 Sans toucher au code : créer un **type de série** avec le bon `scoringConfig` (valeurs autorisées,
-barème saisie → points, seuil de mouche). Le moteur applique la stratégie correspondant à sa famille
+barème saisie → points, règle de mouche). Le moteur applique la stratégie correspondant à sa famille
 de score — `precision`, `comptage` ou `hit_factor`.
 
 Les cas courants sont déjà outillés dans
@@ -319,8 +325,6 @@ Repris du §9 du document technique, à trancher au fil du développement :
   contre le règlement en vigueur.
 - **Temps du hit factor** : toujours porté par la série. Les phases existent désormais ; leur faire
   porter un temps global demanderait de les matérialiser en entité, avec sa propre colonne `temps`.
-- **Barèmes détaillés** : à préciser type de série par type de série dans `scoringConfig`. En
-  particulier, compter les mouches suppose un domaine de valeurs qui distingue l'anneau intérieur —
-  impossible avec des anneaux entiers de 0 à 10.
+- **Barèmes détaillés** : à préciser type de série par type de série dans `scoringConfig`.
 - **Classements par équipe**, **agrégation par discipline** : non prévus, le modèle reste
   compatible avec un ajout ultérieur.

@@ -104,6 +104,8 @@ async function jouerLaCompetition(appeler: Appel) {
     scoringConfig: {
       valeurs: { type: 'intervalle', min: 0, max: 10, pas: 1 },
       bareme: { type: 'identite' },
+      // Cible C10 : la mouche se saisit avec le coup, elle passe donc par une colonne à part.
+      mouche: { type: 'saisie', valeurMinimale: 10 },
       seuilDix: 10,
     },
   });
@@ -141,6 +143,12 @@ async function jouerLaCompetition(appeler: Appel) {
     [8, 8, 8, 8, 8, 8, 8, 8, 8, 8],
     [10, 10, 10, 10, 10, 10, 10, 10, 10, 10],
   ];
+  // Deux mouches pour le premier, aucune pour les autres : de quoi voir la colonne traverser.
+  const mouchesParTireur = [
+    [true, false, false, false, true, false, false, false, false, false],
+    undefined,
+    undefined,
+  ];
 
   for (const [index, donnees] of tireurs.entries()) {
     const tireur = await cree('/tireurs', { ...donnees, clubId: club.id });
@@ -154,7 +162,7 @@ async function jouerLaCompetition(appeler: Appel) {
       const { statut } = await appeler(
         'PUT',
         `/engagements/${engagement.id}/series/${ordre}/coups`,
-        { valeurs: valeursParTireur[index] },
+        { valeurs: valeursParTireur[index], mouches: mouchesParTireur[index] },
       );
       expect(statut).toBe(200);
     }
@@ -203,6 +211,20 @@ describe('équivalence serveur / application autonome', () => {
     const { corps: localement } = await parLocal('GET', '/tableau-de-bord');
 
     expect(localement).toEqual(serveur);
+  });
+
+  it('compte les mouches à l’identique des deux côtés', async () => {
+    const departage = async (appeler: Appel) => {
+      const { corps } = await appeler('GET', '/engagements/1');
+      return (corps as { departConfig: { nbDix: number; nbMouches: number } }).departConfig;
+    };
+
+    const serveur = await departage(parServeur);
+    expect(await departage(parLocal)).toEqual(serveur);
+
+    // Durand : deux mouches par série sur trois séries, sans se confondre avec ses quinze 10.
+    // La colonne `coup.mouche` a donc bien été migrée des deux côtés.
+    expect(serveur).toMatchObject({ nbDix: 15, nbMouches: 6 });
   });
 
   it('refuse de la même façon une valeur hors du domaine du type de série', async () => {

@@ -128,6 +128,15 @@ export interface Engagement {
 export interface CoupSaisi {
   ordre: number;
   valeur: number | null;
+  /**
+   * Mouche saisie à côté de la valeur, quand la cible ne permet pas de la coder (règle `saisie`).
+   * Fait partie du coup — ce n'est pas un cache, rien ne permettrait de la reconstruire.
+   *
+   * **Obligatoire à dessein.** Facultative, elle s'oubliait sans bruit : un chargeur qui ne lisait
+   * pas la colonne produisait des coups sans drapeau, et le compteur de mouches restait à zéro sans
+   * qu'aucun type ne proteste. Tout site qui reconstruit un coup doit dire ce qu'il en fait.
+   */
+  mouche: boolean;
 }
 
 export interface SerieSaisie {

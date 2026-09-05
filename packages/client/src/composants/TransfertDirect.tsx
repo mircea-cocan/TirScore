@@ -8,7 +8,7 @@ import {
   serveurJoignable,
   tirerDuClub,
 } from '../local/transfert.js';
-import { ResumeBilan } from './ImportExport.js';
+import { AvertissementPostes, ResumeBilan } from './ImportExport.js';
 import { MessageErreur } from './Formulaire.js';
 import { Carte } from './Page.js';
 
@@ -217,6 +217,7 @@ export function TransfertDirect({ onImporte }: { onImporte: () => void }) {
               <strong>{rapport.coupsEcrits}</strong> écrits
             </span>
           </p>
+          <AvertissementPostes rapport={rapport} />
           {rapport.anomalies.length > 0 && (
             <p className="avertissement">
               {rapport.anomalies.length} anomalie{rapport.anomalies.length > 1 ? 's' : ''} :{' '}
