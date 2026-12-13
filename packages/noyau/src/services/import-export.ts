@@ -431,7 +431,16 @@ export function importerTireurs(
       if (apercu) continue;
       if (!existant) tx.insert(club).values(entree).run();
       else if (mode === 'remplacer') {
-        tx.update(club).set(entree).where(eq(club.id, existant.id)).run();
+        /*
+         * Une affiliation connue ne se perd pas faute d'être redite. « Un import n'efface rien »
+         * vaut aussi pour un champ : le CSV des licenciés n'a pas de colonne d'affiliation, et
+         * réimporter la liste d'un club viderait sinon le numéro de tous les clubs cités.
+         * Corollaire assumé : une affiliation ne s'efface pas par import, seulement à l'écran.
+         */
+        tx.update(club)
+          .set({ ...entree, affiliation: entree.affiliation ?? existant.affiliation })
+          .where(eq(club.id, existant.id))
+          .run();
       }
     }
 

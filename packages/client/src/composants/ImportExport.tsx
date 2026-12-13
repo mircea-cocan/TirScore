@@ -1,4 +1,4 @@
-import type { ModeImport } from '@tirscore/shared';
+import { csvVersTireurs, tireursVersCsv, type ModeImport } from '@tirscore/shared';
 import { useRef, useState, type ReactNode } from 'react';
 import { api } from '../api/client.js';
 import { messageDErreur } from '../hooks/useChargement.js';
@@ -18,22 +18,43 @@ export interface Rapport {
   mode: ModeImport;
 }
 
-export function ImportExport<R extends Rapport>({
+/**
+ * Traduction CSV d'un document d'échange, quand le sujet s'y prête.
+ *
+ * Le CSV n'est pas une seconde voie d'import : il se convertit en document, et c'est le document
+ * qui part au serveur. Aperçu, modes et bilan restent les mêmes — seul l'emballage change.
+ */
+export interface Csv<D> {
+  versCsv: (document: D) => string;
+  depuisCsv: (texte: string) => unknown;
+  /** Colonnes attendues, annoncées à l'écran : le fichier d'un extranet ne devine pas. */
+  colonnes: string;
+}
+
+/**
+ * `D` est le type du document exporté, déduit de `exporter` — c'est lui que `versCsv` reçoit.
+ * `importer` garde `unknown` : ce qui sort d'un fichier n'est pas encore un document, c'est le
+ * serveur qui le valide.
+ */
+export function ImportExport<R extends Rapport, D>({
   sujet,
   titre,
   exporter,
   importer,
   resume,
+  csv,
   onImporte,
 }: {
   /** Sert au nom du fichier : `tirscore-<sujet>-2026-08-01.json`. Sans espace. */
   sujet: string;
   /** Libellé affiché, quand le document couvre plus que son nom de fichier ne le dit. */
   titre?: string;
-  exporter: () => Promise<unknown>;
+  exporter: () => Promise<D>;
   importer: (document: unknown, mode: ModeImport, apercu: boolean) => Promise<R>;
   /** Rend le compte rendu propre à ce sujet. */
   resume: (rapport: R) => ReactNode;
+  /** Absent : le sujet ne s'échange qu'en JSON. */
+  csv?: Csv<D>;
   onImporte: () => void;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -45,16 +66,19 @@ export function ImportExport<R extends Rapport>({
   const [enCours, setEnCours] = useState(false);
   const champFichier = useRef<HTMLInputElement>(null);
 
-  async function telecharger() {
+  async function telecharger(format: 'json' | 'csv') {
     setErreur(null);
     try {
       const contenu = await exporter();
+      const [texte, type] =
+        format === 'csv'
+          ? [csv!.versCsv(contenu), 'text/csv;charset=utf-8']
+          : [JSON.stringify(contenu, null, 2), 'application/json'];
+
       const lien = window.document.createElement('a');
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(contenu, null, 2)], { type: 'application/json' }),
-      );
+      const url = URL.createObjectURL(new Blob([texte], { type }));
       lien.href = url;
-      lien.download = `tirscore-${sujet}-${new Date().toISOString().slice(0, 10)}.json`;
+      lien.download = `tirscore-${sujet}-${new Date().toISOString().slice(0, 10)}.${format}`;
       lien.click();
       URL.revokeObjectURL(url);
     } catch (e: unknown) {
@@ -62,18 +86,23 @@ export function ImportExport<R extends Rapport>({
     }
   }
 
+  /** Le format se déduit du fichier choisi : rien à déclarer avant de le déposer. */
   async function choisirFichier(fichier: File) {
     setErreur(null);
     setRapport(null);
     setNomFichier(fichier.name);
+    const estCsv = csv !== undefined && /\.csv$/i.test(fichier.name);
     try {
-      const lu: unknown = JSON.parse(await fichier.text());
+      const texte = await fichier.text();
+      const lu: unknown = estCsv ? csv!.depuisCsv(texte) : JSON.parse(texte);
       setDocument(lu);
       await calculerApercu(lu, mode);
     } catch (e: unknown) {
       setDocument(null);
       setErreur(
-        e instanceof SyntaxError ? 'Ce fichier n’est pas du JSON lisible.' : messageDErreur(e),
+        e instanceof SyntaxError && !estCsv
+          ? 'Ce fichier n’est pas du JSON lisible.'
+          : messageDErreur(e),
       );
     }
   }
@@ -117,9 +146,15 @@ export function ImportExport<R extends Rapport>({
   if (!ouvert) {
     return (
       <>
-        <button type="button" onClick={() => void telecharger()}>
-          Exporter
+        {/* Le format n'est nommé que s'il y a un choix à faire. */}
+        <button type="button" onClick={() => void telecharger('json')}>
+          {csv ? 'Exporter JSON' : 'Exporter'}
         </button>
+        {csv && (
+          <button type="button" onClick={() => void telecharger('csv')}>
+            Exporter CSV
+          </button>
+        )}
         <button type="button" onClick={() => setOuvert(true)}>
           Importer
         </button>
@@ -131,17 +166,18 @@ export function ImportExport<R extends Rapport>({
   return (
     <Carte titre={`Importer ${titre ?? sujet}`}>
       <label className="champ">
-        Fichier JSON
+        {csv ? 'Fichier JSON ou CSV' : 'Fichier JSON'}
         <input
           ref={champFichier}
           type="file"
-          accept="application/json,.json"
+          accept={csv ? 'application/json,.json,text/csv,.csv' : 'application/json,.json'}
           onChange={(e) => {
             const fichier = e.target.files?.[0];
             if (fichier) void choisirFichier(fichier);
           }}
         />
         {nomFichier && <span className="aide">{nomFichier}</span>}
+        {csv && <span className="aide">Colonnes attendues en CSV : {csv.colonnes}</span>}
       </label>
 
       <fieldset className="modes">
@@ -205,6 +241,10 @@ export function ImportExport<R extends Rapport>({
 /**
  * Échange des tireurs et de leurs clubs — un seul document, puisqu'un tireur sans son club n'a
  * pas de sens. Proposé depuis les deux écrans, qui agissent donc sur le même fichier.
+ *
+ * Le CSV s'ajoute ici et nulle part ailleurs : c'est le seul document qui arrive de l'extérieur,
+ * d'un extranet fédéral ou du classeur du secrétaire. Il se traduit en document d'échange avant
+ * de partir — le serveur ne connaît toujours qu'un format.
  */
 export function EchangeTireurs({ onImporte }: { onImporte: () => void }) {
   return (
@@ -213,6 +253,11 @@ export function EchangeTireurs({ onImporte }: { onImporte: () => void }) {
       titre="les tireurs et leurs clubs"
       exporter={() => api.echange.exporterTireurs()}
       importer={(document, mode, apercu) => api.echange.importerTireurs(document, mode, apercu)}
+      csv={{
+        versCsv: tireursVersCsv,
+        depuisCsv: csvVersTireurs,
+        colonnes: 'licence, nom, prénom, sexe (H/F), année de naissance, club',
+      }}
       resume={(rapport) => (
         <>
           <ResumeBilan titre="Clubs" bilan={rapport.clubs} />

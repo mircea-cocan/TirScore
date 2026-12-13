@@ -13,5 +13,6 @@ export * from './classement/classement.js';
 
 export * from './api/contracts.js';
 export * from './api/documents.js';
+export * from './api/csv-tireurs.js';
 
 export * from './catalogue/types-serie-standards.js';
