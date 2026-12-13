@@ -1,7 +1,9 @@
 import {
   calculerSerie,
   moucheAutorisee,
+  strategiePour,
   valeursSaisissables,
+  type SerieCalculee,
   type TypeSerie,
 } from '@tirscore/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -649,13 +651,15 @@ function ClavierSerie({
     configMouche !== null && moucheAutorisee(cibleMouche?.valeur ?? null, configMouche);
 
   /**
-   * Total de la série, calculé ici et maintenant.
+   * La série calculée ici et maintenant.
    *
    * `calculerSerie` est la fonction du moteur partagé — celle-là même que le serveur appelle. Rien
    * n'est donc réécrit : c'est la seule implémentation de la règle, invoquée plus tôt. Le total
    * suit la frappe au lieu d'attendre le report d'enregistrement puis l'aller-retour serveur.
+   *
+   * La série entière et non son seul total : l'agrégation du groupe a besoin de sa famille.
    */
-  function totalDe(serie: SerieLocale): number | null {
+  function calculerLocale(serie: SerieLocale): SerieCalculee | null {
     const type = typeDe(serie.ordre);
     if (!type) return null;
     return calculerSerie({
@@ -669,8 +673,26 @@ function ClavierSerie({
         valeur,
         mouche: serie.mouches[index] ?? false,
       })),
-    }).total;
+    });
   }
+
+  /**
+   * Un seul total pour le groupe, et non un par série.
+   *
+   * Sur une paire, aucune des deux séries prise seule n'est le nombre qu'on annonce au tireur :
+   * c'est leur somme, que l'opérateur devait jusqu'ici faire de tête. Sur une série non appariée,
+   * le groupe se réduit à elle et rien ne change.
+   *
+   * L'agrégation passe par la stratégie de la famille, comme le sous-total de phase (`phasesDe`) et
+   * le total du match (`calculerEngagement`) : chaque famille arrondit son agrégat à sa façon, et
+   * sommer à la main donnerait un troisième nombre, différent des deux autres à l'écran. La famille
+   * est celle de la première série, convention que ces deux fonctions appliquent déjà — une paire
+   * peut mêler deux types de série.
+   */
+  const ordres = groupe.map((s) => s.ordre);
+  const calculees = groupe.flatMap((s) => calculerLocale(s) ?? []);
+  const totalGroupe =
+    calculees.length === 0 ? null : strategiePour(calculees[0]!.famille).totalEngagement(calculees);
 
   function poser(valeur: number | null) {
     if (!actif) return;
@@ -694,7 +716,6 @@ function ClavierSerie({
    */
   function toutEffacer() {
     const saisis = emplacements.filter((e) => e.valeur !== null).length;
-    const ordres = groupe.map((s) => s.ordre);
     const quoi =
       ordres.length > 1 ? `des séries ${libelleGroupe(ordres)}` : `de la série ${ordres[0]}`;
 
@@ -709,17 +730,25 @@ function ClavierSerie({
   let debut = 0;
   return (
     <>
+      {/* Le total du groupe, en tête de ce qu'il totalise. Le libellé n'apparaît que sur une paire :
+          seule, la série ne souffre d'aucune ambiguïté. */}
+      <div className="entete-serie">
+        {groupe.length > 1 && <span className="aide">Séries {libelleGroupe(ordres)}</span>}
+        <span className="serie-total">{totalGroupe}</span>
+      </div>
+
       {groupe.map((serie) => {
         const decalage = debut;
         debut += serie.valeurs.length;
         return (
           <div key={serie.ordre}>
-            {/* Le total de la série se lit en face de son libellé — et seul, quand la série n'est
-                pas appariée : l'étiquette ne lèverait aucune ambiguïté. */}
-            <div className="entete-serie">
-              {groupe.length > 1 && <span className="aide">Série {serie.ordre}</span>}
-              <span className="serie-total">{totalDe(serie)}</span>
-            </div>
+            {/* Le curseur court d'une grille à l'autre sans rupture visible : sur une paire, seule
+                l'étiquette dit laquelle est laquelle — comme le font les champs de temps plus bas. */}
+            {groupe.length > 1 && (
+              <div className="entete-serie">
+                <span className="aide">Série {serie.ordre}</span>
+              </div>
+            )}
             <ol className="coups">
               {serie.valeurs.map((valeur, index) => (
                 <li key={index}>
