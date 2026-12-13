@@ -13,6 +13,7 @@ import { MatchDetailPage } from './pages/MatchDetail.js';
 import { Matchs } from './pages/Matchs.js';
 import { Saisie } from './pages/Saisie.js';
 import { Stands } from './pages/Stands.js';
+import { ScoreMatch } from './pages/ScoreMatch.js';
 import { TableauDeBord } from './pages/TableauDeBord.js';
 import { Tireurs } from './pages/Tireurs.js';
 import { TypesSerie } from './pages/TypesSerie.js';
@@ -138,6 +139,7 @@ export function App() {
             <Route path="tous" element={<Matchs />} />
             <Route path="classement" element={<ClassementGeneral />} />
             <Route path=":id" element={<MatchDetailPage />} />
+            <Route path=":id/score" element={<ScoreMatch />} />
           </Route>
 
           <Route path="/saisie" element={<Saisie />} />

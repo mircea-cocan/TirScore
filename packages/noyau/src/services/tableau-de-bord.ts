@@ -160,6 +160,41 @@ export function detailStand(
   return { ...resume, lignes: lignesDuMatch(db, resume.match.id) };
 }
 
+/** Tableau d'un match désigné, actif ou non : le même classement live que celui d'un stand. */
+export interface TableauMatch {
+  match: typeof match.$inferSelect & {
+    disciplines: string[];
+    competitionNom: string;
+    standNom: string;
+  };
+  lignes: LigneTableauDeBord[];
+}
+
+/**
+ * Tableau d'un match choisi dans la liste : un match passé se relit, un match à venir se prépare,
+ * sans avoir à l'épingler ni à changer de compétition active.
+ */
+export function tableauDuMatch(db: Db, matchId: number): TableauMatch {
+  const ligne = db
+    .select({ match, competitionNom: competition.nom, standNom: stand.nom })
+    .from(match)
+    .innerJoin(competition, eq(competition.id, match.competitionId))
+    .innerJoin(stand, eq(stand.id, match.standId))
+    .where(eq(match.id, matchId))
+    .get();
+  if (!ligne) throw introuvable('Match', matchId);
+
+  return {
+    match: {
+      ...ligne.match,
+      disciplines: disciplinesDuMatch(db, matchId),
+      competitionNom: ligne.competitionNom,
+      standNom: ligne.standNom,
+    },
+    lignes: lignesDuMatch(db, matchId),
+  };
+}
+
 function disciplinesDuMatch(db: Db, matchId: number): string[] {
   return db
     .select({ nom: discipline.nom })

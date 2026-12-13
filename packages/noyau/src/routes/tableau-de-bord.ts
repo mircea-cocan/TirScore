@@ -7,6 +7,7 @@ import {
   detailStand,
   epinglerMatch,
   resumeStands,
+  tableauDuMatch,
 } from '../services/tableau-de-bord.js';
 import { route } from './table.js';
 
@@ -55,5 +56,11 @@ export const routesTableauDeBord = [
     const { id } = idParamSchema.parse(params);
     const active = exigerCompetitionActive(db);
     return { competition: active, ...detailStand(db, id, active.id) };
+  }),
+
+  /** Tableau d'un match choisi, qu'il soit actif ou non. */
+  route('GET', '/matchs/:id/tableau-de-bord', ({ db, params }) => {
+    const { id } = idParamSchema.parse(params);
+    return tableauDuMatch(db, id);
   }),
 ];

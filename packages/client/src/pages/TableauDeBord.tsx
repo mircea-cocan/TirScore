@@ -10,7 +10,7 @@ import { formaterMoment } from './Matchs.js';
 /** Cadence du rafraîchissement : un écran de salle doit suivre le tir de près. */
 const PERIODE_MS = 5_000;
 
-type Tri = 'poste' | 'classement';
+export type Tri = 'poste' | 'classement';
 
 /**
  * Tableau de bord : pour chaque stand, le match en cours et son classement à mesure que les
@@ -149,16 +149,6 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
     }
   }
 
-  const lignes =
-    tri === 'poste'
-      ? [...stand.lignes].sort((a, b) => a.posteNumero - b.posteNumero)
-      : [...stand.lignes].sort(
-          (a, b) => (a.rang ?? Number.MAX_SAFE_INTEGER) - (b.rang ?? Number.MAX_SAFE_INTEGER),
-        );
-
-  const nbSeries = Math.max(0, ...stand.lignes.map((l) => l.nbSeries));
-  const phases = phasesAffichees(stand.lignes);
-
   return (
     <Carte>
       <div className="bloc-tete">
@@ -188,47 +178,75 @@ function PanneauStand({ standId, onChangement }: { standId: number; onChangement
 
       <MessageErreur message={erreur} />
 
-      {lignes.length === 0 ? (
-        <p className="sourdine">Aucun tireur engagé. Les affecter depuis la feuille de match.</p>
-      ) : (
-        <div className="defilant">
-          <table className="tableau resultats">
-            <thead>
-              <tr>
-                <th>Rang</th>
-                <th>Tireur</th>
-                <th className="num colonne-total">Total</th>
-                {/* Sous-totaux par phase (§9) : « précision » puis « vitesse », par exemple. */}
-                {phases.map((phase) => (
-                  <th key={phase.ordre} className="num colonne-phase">
-                    {phase.nom}
-                  </th>
-                ))}
-                <th>Avancement</th>
-                {Array.from({ length: nbSeries }, (_, i) => (
-                  <th key={i} className="num">
-                    S{i + 1}
-                  </th>
-                ))}
-                <th className="num">10</th>
-                <th className="num">Mouches</th>
-                <th>Poste</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lignes.map((ligne) => (
-                <LigneTireur
-                  key={ligne.engagementId}
-                  ligne={ligne}
-                  nbSeries={nbSeries}
-                  phases={phases}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <TableauResultats lignes={stand.lignes} tri={tri} />
     </Carte>
+  );
+}
+
+/**
+ * Classement live d'un match : partagé par le tableau de bord d'un stand et par le score d'un
+ * match choisi dans la liste.
+ */
+export function TableauResultats({
+  lignes: brutes,
+  tri,
+}: {
+  lignes: readonly LigneTableauDeBord[];
+  tri: Tri;
+}) {
+  if (brutes.length === 0) {
+    return (
+      <p className="sourdine">Aucun tireur engagé. Les affecter depuis la feuille de match.</p>
+    );
+  }
+
+  const lignes =
+    tri === 'poste'
+      ? [...brutes].sort((a, b) => a.posteNumero - b.posteNumero)
+      : [...brutes].sort(
+          (a, b) => (a.rang ?? Number.MAX_SAFE_INTEGER) - (b.rang ?? Number.MAX_SAFE_INTEGER),
+        );
+
+  const nbSeries = Math.max(0, ...brutes.map((l) => l.nbSeries));
+  const phases = phasesAffichees(brutes);
+
+  return (
+    <div className="defilant">
+      <table className="tableau resultats">
+        <thead>
+          <tr>
+            <th>Rang</th>
+            <th>Tireur</th>
+            <th className="num colonne-total">Total</th>
+            {/* Sous-totaux par phase (§9) : « précision » puis « vitesse », par exemple. */}
+            {phases.map((phase) => (
+              <th key={phase.ordre} className="num colonne-phase">
+                {phase.nom}
+              </th>
+            ))}
+            <th>Avancement</th>
+            {Array.from({ length: nbSeries }, (_, i) => (
+              <th key={i} className="num">
+                S{i + 1}
+              </th>
+            ))}
+            <th className="num">10</th>
+            <th className="num">Mouches</th>
+            <th>Poste</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lignes.map((ligne) => (
+            <LigneTireur
+              key={ligne.engagementId}
+              ligne={ligne}
+              nbSeries={nbSeries}
+              phases={phases}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

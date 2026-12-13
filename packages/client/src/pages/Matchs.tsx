@@ -83,29 +83,37 @@ export function Matchs() {
               </tr>
             </thead>
             <tbody>
-              {matchs.donnees?.map((match) => (
-                <tr key={match.id}>
-                  <td>
-                    {formaterMoment(match.moment)}
-                    {match.libelleCreneau && (
-                      <span className="secondaire"> · {match.libelleCreneau}</span>
-                    )}
-                  </td>
-                  <td>{match.competitionNom}</td>
-                  <td>{match.standNom}</td>
-                  <td className="colonne-actions">
-                    <Link className="bouton" to={`/matchs/${match.id}`}>
-                      Ouvrir
-                    </Link>
-                    <BoutonSuppression
-                      libelle={`le match du ${formaterMoment(match.moment)}`}
-                      chargerImpact={() => api.matchs.impact(match.id)}
-                      supprimer={() => api.matchs.supprimer(match.id)}
-                      onSupprime={matchs.recharger}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {/* Les plus récents d'abord. L'API rend l'ordre chronologique, dont le classement
+                  général a besoin : on inverse ici seulement. `moment` est un horodatage local,
+                  qui se compare en texte. */}
+              {[...(matchs.donnees ?? [])]
+                .sort((a, b) => b.moment.localeCompare(a.moment))
+                .map((match) => (
+                  <tr key={match.id}>
+                    <td>
+                      {formaterMoment(match.moment)}
+                      {match.libelleCreneau && (
+                        <span className="secondaire"> · {match.libelleCreneau}</span>
+                      )}
+                    </td>
+                    <td>{match.competitionNom}</td>
+                    <td>{match.standNom}</td>
+                    <td className="colonne-actions">
+                      <Link className="bouton" to={`/matchs/${match.id}`}>
+                        Ouvrir
+                      </Link>
+                      <Link className="bouton" to={`/matchs/${match.id}/score`}>
+                        Score
+                      </Link>
+                      <BoutonSuppression
+                        libelle={`le match du ${formaterMoment(match.moment)}`}
+                        chargerImpact={() => api.matchs.impact(match.id)}
+                        supprimer={() => api.matchs.supprimer(match.id)}
+                        onSupprime={matchs.recharger}
+                      />
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </Carte>

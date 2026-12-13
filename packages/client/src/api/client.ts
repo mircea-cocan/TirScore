@@ -203,6 +203,12 @@ export interface DetailStand extends ResumeStand {
   lignes: LigneTableauDeBord[];
 }
 
+/** Tableau d'un match choisi dans la liste, qu'il soit actif ou non. */
+export interface TableauMatch {
+  match: MatchListe & { disciplines: string[] };
+  lignes: LigneTableauDeBord[];
+}
+
 export interface MatchListe {
   id: number;
   competitionId: number;
@@ -419,6 +425,7 @@ export const api = {
         competitionId === undefined ? '/matchs' : `/matchs?competition=${competitionId}`,
       ),
     lire: (id: number) => appeler<MatchDetail>(`/matchs/${id}`),
+    tableauDeBord: (id: number) => appeler<TableauMatch>(`/matchs/${id}/tableau-de-bord`),
     creer: (payload: MatchCreation) => envoyer<MatchListe>('POST', '/matchs', payload),
     modifier: (id: number, payload: MatchModification) =>
       envoyer<MatchListe>('PATCH', `/matchs/${id}`, payload),

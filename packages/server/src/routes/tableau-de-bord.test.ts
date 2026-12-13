@@ -347,3 +347,58 @@ describe('sans compétition active', () => {
     expect((reponse.json() as { message: string }).message).toMatch(/Aucune compétition active/);
   });
 });
+
+describe("tableau d'un match choisi", () => {
+  it('rend le même classement que le tableau de bord du stand pour le match actif', async () => {
+    const stand = (
+      await app.inject({ method: 'GET', url: '/api/stands/1/tableau-de-bord' })
+    ).json() as { match: { id: number }; lignes: LigneTableau[] };
+
+    const reponse = await app.inject({
+      method: 'GET',
+      url: `/api/matchs/${stand.match.id}/tableau-de-bord`,
+    });
+
+    expect(reponse.statusCode).toBe(200);
+    const tableau = reponse.json() as {
+      match: { id: number; standNom: string; competitionNom: string; disciplines: string[] };
+      lignes: LigneTableau[];
+    };
+    expect(tableau.match.id).toBe(stand.match.id);
+    expect(tableau.match.standNom).toBeTruthy();
+    expect(tableau.match.competitionNom).toBeTruthy();
+    expect(tableau.lignes).toEqual(stand.lignes);
+  });
+
+  it('se lit pour un match qui n’est pas le match actif de son stand', async () => {
+    const stand = (
+      await app.inject({ method: 'GET', url: '/api/stands/1/tableau-de-bord' })
+    ).json() as { match: { id: number } };
+    const matchs = (await app.inject({ method: 'GET', url: '/api/matchs' })).json() as Array<{
+      id: number;
+    }>;
+    const autre = matchs.find((m) => m.id !== stand.match.id)!;
+
+    const reponse = await app.inject({
+      method: 'GET',
+      url: `/api/matchs/${autre.id}/tableau-de-bord`,
+    });
+
+    expect(reponse.statusCode).toBe(200);
+    expect((reponse.json() as { match: { id: number } }).match.id).toBe(autre.id);
+  });
+
+  it('n’exige pas de compétition active', async () => {
+    db.$client.prepare('UPDATE competition SET active = 0').run();
+
+    const reponse = await app.inject({ method: 'GET', url: '/api/matchs/1/tableau-de-bord' });
+
+    expect(reponse.statusCode).toBe(200);
+  });
+
+  it('rend 404 sur un match inexistant', async () => {
+    const reponse = await app.inject({ method: 'GET', url: '/api/matchs/999/tableau-de-bord' });
+
+    expect(reponse.statusCode).toBe(404);
+  });
+});
