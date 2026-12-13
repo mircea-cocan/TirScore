@@ -212,11 +212,26 @@ horodatage_max() {
 # Comparer les dates préserve l'autre usage prévu — déposer des dist construits ailleurs, plus
 # récents que les sources recopiées.
 #
-# La date du build est celle du dernier fichier produit, pas d'un point d'entrée choisi d'avance :
-# « tsc -b » est incrémental et ne réécrit pas un point d'entrée inchangé.
+# La date du build d'un paquet est celle de son dernier fichier produit, pas d'un point d'entrée
+# choisi d'avance : « tsc -b » est incrémental et ne réécrit pas un point d'entrée inchangé.
+#
+# On juge paquet par paquet et l'on retient le build **le plus ancien** : un dist serveur récent
+# ne doit pas couvrir un dist client resté d'une autre époque. C'est arrivé — « tsc -b » (lancé par
+# npm run check) rafraîchit server/dist sans toucher au client, que seul vite construit, et
+# l'interface d'août a été redéployée sur des sources de décembre. La comparaison se fait contre
+# toutes les sources, et non celles du seul paquet : le client embarque le code de shared.
 artefacts_perimes() {
-  local produit sources
-  produit=$(horodatage_max "$SOURCE"/packages/*/dist)
+  local produit sources paquet date
+  produit=""
+  for paquet in "$SOURCE"/packages/*/; do
+    [[ -d $paquet/src ]] || continue
+    date=$(horodatage_max "$paquet/dist")
+    # Un paquet sans build alors que d'autres en ont : le build est incomplet, donc périmé.
+    [[ -n $date ]] || return 0
+    if [[ -z $produit ]] || awk -v d="$date" -v p="$produit" 'BEGIN { exit !(d < p) }'; then
+      produit=$date
+    fi
+  done
   [[ -n $produit ]] || return 1
   sources=$(
     {

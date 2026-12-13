@@ -61,6 +61,28 @@ function Invoquer {
   finally { Pop-Location }
 }
 
+<#
+.SYNOPSIS
+  Arrête les processus node qui exécutent l'application installée sous $Racine.
+
+.DESCRIPTION
+  Le critère est la ligne de commande, pas le chemin de l'exécutable : celui-ci est le node.exe
+  de l'installation de Node.js, jamais un fichier sous $Racine — c'est le script `dist\index.js`,
+  passé en argument, qui y vit. On passe par CIM plutôt que par Get-Process : la propriété Path
+  d'un processus d'un autre compte (la tâche planifiée tourne en SYSTEM) lève une erreur sous
+  Windows PowerShell, que $ErrorActionPreference = 'Stop' rend fatale.
+#>
+function ArreterNodeInstalle {
+  param([string] $Racine)
+  $processus = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue
+  foreach ($p in @($processus)) {
+    if ($p -and $p.CommandLine -and
+      $p.CommandLine.IndexOf($Racine, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+
 # --- Contexte ------------------------------------------------------------------------------------
 
 $Source = Split-Path -Parent $PSScriptRoot
@@ -86,9 +108,7 @@ if ($Desinstaller) {
     Stop-ScheduledTask -TaskName $NomTache -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $NomTache -Confirm:$false
   }
-  Get-Process node -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith($Racine, [StringComparison]::OrdinalIgnoreCase) } |
-    Stop-Process -Force -ErrorAction SilentlyContinue
+  ArreterNodeInstalle $Racine
 
   if (Get-NetFirewallRule -DisplayName 'TirScore' -ErrorAction SilentlyContinue) {
     Remove-NetFirewallRule -DisplayName 'TirScore'
@@ -144,9 +164,7 @@ if (Get-ScheduledTask -TaskName $NomTache -ErrorAction SilentlyContinue) {
   Journal 'Arrêt de la tâche planifiée existante (mise à jour)'
   Stop-ScheduledTask -TaskName $NomTache -ErrorAction SilentlyContinue
 }
-Get-Process node -ErrorAction SilentlyContinue |
-  Where-Object { $_.Path -and $_.Path.StartsWith($Racine, [StringComparison]::OrdinalIgnoreCase) } |
-  Stop-Process -Force -ErrorAction SilentlyContinue
+ArreterNodeInstalle $Racine
 
 # --- Construction des artefacts -------------------------------------------------------------------
 
@@ -163,9 +181,15 @@ $artefactServeur = Join-Path $Source 'packages\server\dist\index.js'
   redéployée sans un mot. On compare donc les dates, ce qui préserve l'autre usage prévu — déposer
   sur la machine des « dist » construits ailleurs, plus récents que les sources recopiées.
 
-  La date du build est celle du fichier le plus récent de tous les « dist », pas celle d'un fichier
-  d'entrée choisi d'avance : « tsc -b » est incrémental et ne réécrit pas un point d'entrée qui n'a
-  pas changé, ce qui ferait passer pour périmé un build qui vient de tourner.
+  La date du build d'un paquet est celle du fichier le plus récent de son « dist », pas celle d'un
+  fichier d'entrée choisi d'avance : « tsc -b » est incrémental et ne réécrit pas un point d'entrée
+  qui n'a pas changé, ce qui ferait passer pour périmé un build qui vient de tourner.
+
+  On juge paquet par paquet et l'on retient le build le plus ancien : un « dist » serveur récent ne
+  doit pas couvrir un « dist » client resté d'une autre époque. C'est arrivé — « tsc -b » (lancé par
+  npm run check) rafraîchit server\dist sans toucher au client, que seul vite construit, et
+  l'interface d'août a été redéployée sur des sources de décembre. La comparaison se fait contre
+  toutes les sources, et non celles du seul paquet : le client embarque le code de shared.
 #>
 function ArtefactsPerimes {
   param([string] $Source)
@@ -174,20 +198,27 @@ function ArtefactsPerimes {
   # résout — ici des dossiers — et l'énumération ne descend jamais, silencieusement.
   $paquets = Get-ChildItem -Path (Join-Path $Source 'packages') -Directory -ErrorAction SilentlyContinue
   $sources = @()
-  $produits = @()
+  $buildLePlusAncien = $null
   foreach ($paquet in $paquets) {
+    $dossierSrc = Join-Path $paquet.FullName 'src'
+    if (-not (Test-Path $dossierSrc)) { continue }
+
     # Le code lui-même, et la configuration qui change ce qu'il produit (package.json, tsconfig,
     # vite.config.ts). Ni node_modules ni dist : dist est le produit, pas la source.
-    $sources += Get-ChildItem -Path (Join-Path $paquet.FullName 'src') -Recurse -File -ErrorAction SilentlyContinue
+    $sources += Get-ChildItem -Path $dossierSrc -Recurse -File -ErrorAction SilentlyContinue
     $sources += Get-ChildItem -Path $paquet.FullName -File -ErrorAction SilentlyContinue
-    $produits += Get-ChildItem -Path (Join-Path $paquet.FullName 'dist') -Recurse -File -ErrorAction SilentlyContinue
+
+    $produits = @(Get-ChildItem -Path (Join-Path $paquet.FullName 'dist') -Recurse -File -ErrorAction SilentlyContinue)
+    # Un paquet sans build alors que d'autres en ont : le build est incomplet, donc périmé.
+    if ($produits.Count -eq 0) { return $true }
+    $build = ($produits | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
+    if ($null -eq $buildLePlusAncien -or $build -lt $buildLePlusAncien) { $buildLePlusAncien = $build }
   }
   $sources += Get-ChildItem -Path $Source -File -Filter '*.json' -ErrorAction SilentlyContinue
-  if ($sources.Count -eq 0 -or $produits.Count -eq 0) { return $false }
+  if ($sources.Count -eq 0 -or $null -eq $buildLePlusAncien) { return $false }
 
   $derniereSource = ($sources | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
-  $dernierProduit = ($produits | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
-  return $derniereSource -gt $dernierProduit
+  return $derniereSource -gt $buildLePlusAncien
 }
 
 $artefactsPresents = (Test-Path $artefactClient) -and (Test-Path $artefactServeur)
